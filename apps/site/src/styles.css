@@ -6,7 +6,7 @@
 @import "@fontsource/inter-tight/500.css";
 @import "@fontsource/inter-tight/600.css";
 
-/* Aurora: near-black surfaces, one warm gradient for what matters. Always dark. */
+/* Aurora: near-black surfaces, one holo gradient for what matters. Always dark. */
 :root {
 	color-scheme: dark;
 	--bg: #09090b;
@@ -16,10 +16,18 @@
 	--line-strong: #3a3a40;
 	--fg: #fafafa;
 	--dim: #8b8b94;
-	--pink: #ff3d8b;
-	--orange: #ff8a3d;
-	--gold: #ffc861;
-	--aurora: linear-gradient(100deg, #ff3d8b, #ff8a3d 55%, #ffc861);
+	--pink: #e2c1f9;
+	--orange: #febd8e;
+	--gold: #fbffe4;
+	--blue: #b6d0f7;
+	--aurora: conic-gradient(
+		from 90deg,
+		var(--pink) 0%,
+		var(--orange) 25%,
+		var(--gold) 50%,
+		var(--blue) 75%,
+		var(--pink) 100%
+	);
 	--ink-on-aurora: #1a0a10;
 	--good: #34d399;
 	--warn: #fbbf24;
@@ -91,9 +99,26 @@ a {
 	height: 70vh;
 	z-index: 0;
 	background:
-		radial-gradient(40% 50% at 20% 30%, rgb(255 61 139 / 0.18), transparent 70%),
-		radial-gradient(35% 45% at 70% 20%, rgb(255 138 61 / 0.14), transparent 70%),
-		radial-gradient(30% 40% at 50% 60%, rgb(255 200 97 / 0.08), transparent 70%);
+		radial-gradient(
+			40% 50% at 20% 30%,
+			rgb(226 193 249 / 0.18),
+			transparent 70%
+		),
+		radial-gradient(
+			35% 45% at 70% 20%,
+			rgb(254 189 142 / 0.14),
+			transparent 70%
+		),
+		radial-gradient(
+			30% 40% at 50% 60%,
+			rgb(251 255 228 / 0.08),
+			transparent 70%
+		),
+		radial-gradient(
+			30% 40% at 76% 56%,
+			rgb(182 208 247 / 0.08),
+			transparent 70%
+		);
 	filter: blur(30px);
 	animation: drift 18s ease-in-out infinite alternate;
 }
@@ -127,17 +152,14 @@ main,
 .logo {
 	display: inline-flex;
 	align-items: center;
-	gap: 8px;
-	font: 800 22px / 1 var(--display);
-	letter-spacing: -0.02em;
 	text-decoration: none;
 }
 
-.logo .mark {
+.logo .wordmark {
 	width: auto;
-	height: 26px;
+	height: 40px;
 	flex: none;
-	filter: drop-shadow(0 0 14px rgb(255 61 139 / 0.4));
+	filter: drop-shadow(0 0 14px rgb(226 193 249 / 0.4));
 }
 
 .nav-links {
@@ -170,7 +192,6 @@ main,
 	transition:
 		transform 0.2s var(--ease),
 		box-shadow 0.2s,
-		background-position 0.6s,
 		border-color 0.2s;
 }
 
@@ -179,15 +200,20 @@ main,
 }
 
 .btn-primary {
-	background: var(--aurora);
-	background-size: 200% 100%;
+	background:
+		radial-gradient(ellipse at top left, var(--blue), transparent 70%),
+		radial-gradient(ellipse at top right, var(--pink), transparent 70%),
+		radial-gradient(ellipse at bottom left, var(--orange), transparent 70%),
+		radial-gradient(ellipse at bottom right, var(--pink), transparent 70%),
+		var(--gold);
+	background-size: 100% 100%;
+	border: 1px solid rgb(255 255 255 / 0.95);
 	color: var(--ink-on-aurora);
-	box-shadow: 0 8px 30px -8px rgb(255 61 139 / 0.6);
+	box-shadow: 0 8px 30px -8px rgb(226 193 249 / 0.6);
 }
 
 .btn-primary:hover {
-	background-position: 100% 0;
-	box-shadow: 0 12px 36px -8px rgb(255 138 61 / 0.7);
+	box-shadow: 0 12px 36px -8px rgb(254 189 142 / 0.7);
 }
 
 .btn-ghost {
@@ -792,8 +818,11 @@ h2 {
 }
 
 .footer .logo {
-	font-size: 18px;
 	color: var(--fg);
+}
+
+.footer .logo .wordmark {
+	height: 30px;
 }
 
 /* On a phone the sections move to a row of their own under the logo, which

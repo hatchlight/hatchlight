@@ -8,7 +8,6 @@ import {
 	Library as LibraryIcon,
 	MessageSquare,
 	MoreHorizontal,
-	Plus,
 	Settings as SettingsIcon,
 	Trash2,
 	Trophy,
@@ -275,12 +274,8 @@ function AppSidebar({ route, demo }: { route: Route; demo: boolean }) {
 						onClick={close}
 						className="flex items-center rounded-lg px-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
 					>
-						<Logo
-							crack="var(--rail)"
-							className="group-data-[collapsible=icon]:hidden"
-						/>
+						<Logo className="group-data-[collapsible=icon]:hidden" />
 						<Mark
-							crack="var(--rail)"
 							label="Hatchlight"
 							className="hidden group-data-[collapsible=icon]:block"
 						/>
@@ -293,7 +288,12 @@ function AppSidebar({ route, demo }: { route: Route; demo: boolean }) {
 								render={<a href={href.newChat} />}
 								className="cta h-11 justify-center rounded-xl font-semibold text-on-aurora hover:text-on-aurora active:text-on-aurora data-active:text-on-aurora group-data-[collapsible=icon]:size-10!"
 							>
-								<Plus className="size-[18px]!" strokeWidth={2.4} />
+								<img
+									src="/star-ai-icon.svg"
+									alt=""
+									aria-hidden="true"
+									className="size-[18px] shrink-0"
+								/>
 								<span>{t("nav.newSession")}</span>
 							</SidebarMenuButton>
 						</SidebarMenuItem>

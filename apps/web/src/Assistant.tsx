@@ -57,7 +57,7 @@ function AssistantRow(props: { mark?: boolean; children: ReactNode }) {
 					props.mark && "border border-line bg-panel",
 				)}
 			>
-				{props.mark && <Mark crack="var(--panel)" className="h-[18px]" />}
+				{props.mark && <Mark className="h-[18px]" />}
 			</div>
 			<div className="flex min-w-0 flex-1 flex-col gap-3.5">
 				{props.children}
