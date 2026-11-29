@@ -4,6 +4,7 @@ import { completionsCommand } from "./completions";
 import { LIBRARY_COMMANDS } from "./library";
 import { MANAGE_COMMANDS } from "./manage";
 import { MEDIA_COMMANDS } from "./media";
+import { PREFER_COMMANDS } from "./prefer";
 import { TRAIN_COMMANDS } from "./train";
 
 export {
@@ -19,6 +20,7 @@ export { extension } from "./media";
 /** Every command a person types, in the order the help lists them. */
 export const COMMANDS: Record<string, Command> = {
 	...MEDIA_COMMANDS,
+	...PREFER_COMMANDS,
 	...LIBRARY_COMMANDS,
 	...CHAT_COMMANDS,
 	...MANAGE_COMMANDS,

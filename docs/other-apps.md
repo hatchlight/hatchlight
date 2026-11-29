@@ -130,9 +130,14 @@ matches.
 When an app names no model, or one Hatchlight does not have (such as
 `dall-e-3`, which Open WebUI sends unless told otherwise), it gets the
 default: the free model last chosen through AUTOMATIC1111's options (as
-SillyTavern's model list does), or else the best free model installed for the
-job. **Settings > Use with other apps** shows which, and sets it back to the
-best free model.
+SillyTavern's model list does); or else the model you set with
+[`hatchlight prefer`](command-line.md#make-pictures-from-the-terminal) for that
+kind of prompt, or for any; or else the local model you picked most in
+comparisons; or else the best free model installed for the job. One that does
+not fit the job, such as a mask, is passed over, and so is one that cannot use
+the character named in a tag, unless it was chosen through the options or no
+other can. **Settings > Use with other apps** shows the model chosen through
+the options, if any, and sets it back to the automatic choice.
 
 The default is always free. A paid model is used only when the request names
 it: `model` in OpenAI's API, `override_settings.sd_model_checkpoint` in

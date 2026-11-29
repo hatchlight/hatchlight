@@ -714,6 +714,14 @@ export const PROMPT_KINDS = [
 ] as const;
 export type PromptKind = (typeof PROMPT_KINDS)[number];
 
+/** What a preferred model can be set for: a kind of prompt, or any prompt. */
+export const PREFERENCE_KINDS = [...PROMPT_KINDS, "any"] as const;
+export type PreferenceKind = (typeof PREFERENCE_KINDS)[number];
+
+export function isPreferenceKind(value: unknown): value is PreferenceKind {
+	return (PREFERENCE_KINDS as readonly unknown[]).includes(value);
+}
+
 export const RANKING_PERIODS = ["30d", "all"] as const;
 export type RankingPeriod = (typeof RANKING_PERIODS)[number];
 
@@ -1242,7 +1250,18 @@ export interface Settings {
 	 * one installed.
 	 */
 	eyesModel: string | null;
+	/**
+	 * The models on this computer the person said to use, by kind of prompt,
+	 * when nothing else decides. One deleted or that does not fit is passed
+	 * over.
+	 */
+	preferredModels: Partial<Record<PreferenceKind, string>>;
 }
+
+/** A change to the choices: preferred models one by one, null to clear one. */
+export type SettingsChange = Partial<Omit<Settings, "preferredModels">> & {
+	preferredModels?: Partial<Record<PreferenceKind, string | null>>;
+};
 
 /**
  * Which model on this computer does a job: the one chosen while it is

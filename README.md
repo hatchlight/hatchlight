@@ -30,8 +30,9 @@ own keys. Open source, no account, no telemetry.
   result shows its time and cost.
 - **Learn which model you prefer.** Pick the best result of a comparison,
   blind if you like, and Hatchlight ranks the models by your picks, with the
-  median time and cost on your computer. Share the ranking as an image or
-  Markdown.
+  median time and cost on your computer. Your favourite, or the model you set
+  with `hatchlight prefer`, is used when you name none. Share the ranking as
+  an image or Markdown.
 - **Saved characters and styles.** Keep a character's pictures, LoRAs and
   words, or a style, and use them by name in the app, the chat, the terminal
   and other apps.

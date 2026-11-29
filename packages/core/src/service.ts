@@ -422,8 +422,13 @@ export class ReelService {
 		return { character, style, loras };
 	}
 
+	/** The LoRAs installed. */
+	async listLoras(): Promise<LoraInfo[]> {
+		return (await this.deps.loras?.()) ?? [];
+	}
+
 	private async installedLoras(): Promise<Map<string, LoraInfo>> {
-		const list = (await this.deps.loras?.()) ?? [];
+		const list = await this.listLoras();
 		return new Map(list.map((lora) => [lora.id, lora]));
 	}
 

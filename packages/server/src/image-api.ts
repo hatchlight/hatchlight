@@ -25,7 +25,7 @@ import {
 	type UserContext,
 	ValidationError,
 } from "@hatchlight/core";
-import { bestLocalModel } from "@hatchlight/tools";
+import { defaultModelFor } from "@hatchlight/tools";
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { matchedRoutes } from "hono/route";
@@ -102,6 +102,14 @@ interface Ask {
 	steps?: number;
 	cfgScale?: number;
 	sampler?: Sampler;
+}
+
+/** What decides the model for an ask. */
+interface Wanted {
+	model?: string;
+	prompt: string;
+	pictures: number;
+	masked: boolean;
 }
 
 /**
@@ -386,15 +394,14 @@ export function mountImageApi(app: Hono, options: ImageApiOptions): void {
 
 	/**
 	 * The model to use: the one named, if Hatchlight has it; else the one
-	 * chosen for other apps, if it is free; else the best free one installed
-	 * that can. A paid model is used only when the request names it.
+	 * chosen for other apps, if it is free; else the free one the person
+	 * prefers for the prompt, or the best installed, that can. A paid model
+	 * is used only when the request names it.
 	 */
 	async function choose(
 		c: Context,
 		ctx: UserContext,
-		name: string | undefined,
-		pictures: number,
-		masked: boolean,
+		{ model: name, prompt, pictures, masked }: Wanted,
 	): Promise<ModelSpec> {
 		const all = await entries(ctx);
 		const asked = name ? await find(c, ctx, all, name) : undefined;
@@ -416,11 +423,38 @@ export function mountImageApi(app: Hono, options: ImageApiOptions): void {
 		const free = all
 			.filter((e) => ready(e.provider) && !e.provider.requiresKey)
 			.map((e) => e.model);
-		const saved = (await settingsOf(ctx)).otherAppsModel;
+		const settings = await settingsOf(ctx);
+		const saved = settings.otherAppsModel;
 		const kept = saved ? free.find((m) => m.id === saved) : undefined;
 		if (kept && can(kept)) return kept;
 		const fitting = free.filter(can);
-		const best = bestLocalModel(fitting, pictures) ?? fitting[0];
+		const tagged = libraryTags(prompt);
+		// One that is not there is refused later, whatever the model.
+		const character = tagged.character
+			? findLibraryEntry(
+					service.listLibrary(ctx),
+					"character",
+					tagged.character,
+				).entry
+			: null;
+		const best =
+			(await defaultModelFor(
+				{
+					settings: async () => settings,
+					ranking: (query) => service.ranking(ctx, query),
+					loras: () => service.listLoras(),
+				},
+				// Those that only edit may have the character's picture to edit.
+				free.filter((m) => !masked || m.capabilities.mask != null),
+				{
+					// Names in tags, such as an anime LoRA's, say nothing of the kind.
+					prompt: tagged.prompt.replace(LORA_TAG, " "),
+					// Not uploaded yet, they are none of the character's.
+					references: Array.from({ length: pictures }, () => ""),
+					masked,
+					...(character && { character }),
+				},
+			)) ?? fitting[0];
 		if (!best) {
 			throw new ValidationError(
 				masked
@@ -619,13 +653,12 @@ export function mountImageApi(app: Hono, options: ImageApiOptions): void {
 		mine: { jobs: Set<string> },
 		jobIds: string[],
 	): Promise<Made | Response> {
-		const model = await choose(
-			c,
-			ctx,
-			ask.model,
-			ask.pictures.length,
-			ask.mask != null,
-		);
+		const model = await choose(c, ctx, {
+			model: ask.model,
+			prompt: ask.prompt,
+			pictures: ask.pictures.length,
+			masked: ask.mask != null,
+		});
 		// A mask marks one picture, for a model that redraws only part.
 		if (ask.mask && model.capabilities.mask == null) {
 			throw new ValidationError(
@@ -1137,7 +1170,13 @@ export function mountImageApi(app: Hono, options: ImageApiOptions): void {
 
 	/** The model this API uses when an app names none. */
 	const currentModel = async (c: Context) =>
-		(await choose(c, user(c), undefined, 0, false).catch(() => null))?.id ?? "";
+		(
+			await choose(c, user(c), {
+				prompt: "",
+				pictures: 0,
+				masked: false,
+			}).catch(() => null)
+		)?.id ?? "";
 
 	app.get("/sdapi/v1/options", async (c) =>
 		c.json({
