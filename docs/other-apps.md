@@ -70,10 +70,16 @@ Forge, Forge Neo and SD.Next answer, which Hatchlight answers too.
 4. Choose a model from the list: a free one is kept as the default for every
    app. A paid one cannot be the default: see [Models](#models).
 
-The sampler, steps and CFG scale SillyTavern sends are ignored: each model
-runs with its own settings, the ones it was made for (or, for a model you
-added, the ones set in **Models**). A negative prompt is ignored too:
-Hatchlight's models take only what to make.
+The negative prompt SillyTavern sends is used by models that run with
+guidance, such as Stable Diffusion XL and 1.5. Guidance-distilled ones, such
+as SDXL Turbo, FLUX schnell and Z-Image Turbo, read none, so it is left out.
+
+The sampler, steps and CFG scale it sends are ignored unless you turn on
+**Let apps set steps and CFG** in **Settings > Use with other apps**: each
+model runs with its own settings, the ones it was made for (or, for a model
+you added, the ones set in **Models**). Turned on, they are used within what
+each model takes: see
+[What is answered, and the limits](#what-is-answered-and-the-limits).
 
 ## LibreChat
 
