@@ -7,7 +7,7 @@
 		"prepare-bundle": "bun run --cwd ../web build && bun scripts/sidecar.ts",
 		"dev": "tauri dev",
 		"build": "tauri build",
-		"icons": "tauri icon icon.svg",
+		"icons": "tauri icon icon.svg --fit contain",
 		"typecheck": "tsc -p ."
 	},
 	"devDependencies": {
