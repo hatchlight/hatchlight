@@ -132,7 +132,7 @@ async function rankingCard(
 	ctx.fillRect(0, 0, width, height);
 	const aurora = ctx.createLinearGradient(0, 0, width, 8);
 	aurora.addColorStop(0, color("--blue") || "#b6d0f7");
-	aurora.addColorStop(0.33, color("--gold") || "#fbffe4");
+	aurora.addColorStop(0.33, color("--pearl") || "#fbffe4");
 	aurora.addColorStop(0.67, color("--orange") || "#febd8e");
 	aurora.addColorStop(1, color("--pink") || "#e2c1f9");
 	ctx.fillStyle = aurora;

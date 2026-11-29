@@ -29,7 +29,9 @@
 	--dim: #8b8b94;
 	--pink: #e2c1f9;
 	--orange: #febd8e;
-	--gold: #fbffe4;
+	/* Text, badges and links; gradients take the paler pearl. */
+	--gold: #ffe08a;
+	--pearl: #fbffe4;
 	--blue: #b6d0f7;
 	--on-aurora: #1a0a10;
 	--primary-gradient:
@@ -37,7 +39,7 @@
 		radial-gradient(ellipse at top right, var(--pink), transparent 70%),
 		radial-gradient(ellipse at bottom left, var(--orange), transparent 70%),
 		radial-gradient(ellipse at bottom right, var(--pink), transparent 70%),
-		var(--gold);
+		var(--pearl);
 	--aurora: var(--primary-gradient);
 	--good: #34d399;
 	--warn: #fbbf24;
@@ -89,6 +91,7 @@
 	--color-pink: var(--pink);
 	--color-orange: var(--orange);
 	--color-gold: var(--gold);
+	--color-pearl: var(--pearl);
 	--color-blue: var(--blue);
 	--color-on-aurora: var(--on-aurora);
 	--color-good: var(--good);
@@ -359,7 +362,7 @@ dialog::backdrop {
 		90deg,
 		var(--pink),
 		var(--orange) 25%,
-		var(--gold) 50%,
+		var(--pearl) 50%,
 		var(--blue) 75%,
 		var(--pink)
 	);
