@@ -39,6 +39,7 @@ hatchlight upscale ast_… -o big.png
 hatchlight gallery lighthouse             # find what was made before
 hatchlight get ast_… -o lighthouse.png
 hatchlight ranking --kind portrait       # the models you picked most
+hatchlight rank --rounds 5               # compare models blind, two at a time
 hatchlight prefer z-image-turbo --kind portrait   # use it when none is named
 hatchlight check ast_… --like ast_…      # the same character as the first picture?
 hatchlight library add character Rex -r rex.png --lora rexy:0.8
@@ -71,7 +72,8 @@ the job:
 2. the model you set with `hatchlight prefer` for a kind the prompt is of
    (`portrait`, `landscape`, `text`, `product`, `illustration`, `photo` or
    `editing`, told by its words and the pictures given), then for any prompt;
-3. the model you picked most in comparisons, once there are enough;
+3. the model you picked most in comparisons, in the app or with
+   `hatchlight rank`, once there are enough;
 4. the best free model.
 
 With a character, the model you set with `hatchlight prefer` is used if it can
@@ -83,6 +85,50 @@ With `--batch`, each prompt gets its own. `hatchlight prefer` lists what you
 set and `--clear` clears it, all or one `--kind`. Only models on your computer
 can be preferred, so a preference never spends. Agents, the assistant and
 [other apps](other-apps.md#models) follow it too.
+
+### Compare models blind
+
+`hatchlight rank` has two models make the same prompt and shows you their
+pictures as A and B. Answer `a` or `b` for the better one, `s` to skip or `q`
+(or Ctrl+D) to quit. Only after your vote does it say which model made which,
+with its time and cost. It needs a terminal and two models that make pictures.
+
+- `--rounds` is how many pairs to compare (5). Models that were never compared,
+  even through others, meet first, then those with the fewest comparisons. A
+  model that fails comes after those that have not, and one that fails twice
+  is left out of the rest of the run. A round that fails does not count, and
+  another is tried, up to twice as many rounds in all.
+- `--kind` keeps to one kind of prompt: `portrait`, `landscape`, `text`,
+  `product`, `illustration` or `photo`. Compare editing in the app: it needs a
+  picture to start from.
+- `--prompt` compares on your own prompt, and `-m a,b` only those models.
+- Only models on your computer take part, unless you pass
+  `--allow-paid --max-spend <usd>`. It then asks first, with the most the
+  rounds may cost, with those tried again, and starts no round that could pass
+  that. Once money runs short, cheaper pairs and those on your computer are
+  favored. A paid picture
+  that fails counts as if it had been charged. Paid models that do not say
+  their price are left out.
+
+Both pictures are opened as A and B, as copies in a temporary folder that is
+removed at the end, and their paths are always printed, in case nothing opens
+them. Duels are shown at the common size: the larger picture is scaled down,
+and cut at its edges when their shapes differ, and neither is ever scaled up.
+In Hatchlight they stay as they were made, in a session called "Model ranking".
+Opening that session in the app before you vote can show which model made
+which.
+
+A model that fails, or whose picture cannot be read, gives no vote. What you
+type before a question is asked does not answer it. Ctrl+C, or closing the
+terminal, stops what is being made and ends. If that takes over 10 seconds, or
+you press Ctrl+C again, it ends all the same, and what could not be stopped may
+go on in a Hatchlight that was already running. With `--json`, only the final
+ranking goes to standard output.
+
+Your votes count in `hatchlight ranking`, like picks in the app. When a model
+on your computer clearly wins, `rank` offers to set it with `hatchlight prefer`.
+
+### Follow what is being made
 
 `status`, `cancel` and `retry` follow, stop and redo a job, and `open` opens
 the app, or a session in it.

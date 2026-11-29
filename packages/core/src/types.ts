@@ -764,6 +764,8 @@ export interface Ranking {
 	comparisons: number;
 	/** Below this many comparisons a model is marked `few`. */
 	minComparisons: number;
+	/** Which models met, and how often; an older server does not say. */
+	pairs?: { models: [string, string]; comparisons: number }[];
 }
 
 /** At most this many pictures show what a character must look like. */
@@ -809,6 +811,8 @@ export type GalleryItem = Asset & {
 export interface CreateTurnInput extends GenerationParamsInput {
 	/** Omit to start a new session. */
 	sessionId?: string;
+	/** What a new session is called; unset, as the prompt. */
+	sessionTitle?: string;
 	/** One job is created per model; more than one makes a comparison. */
 	modelIds: string[];
 }

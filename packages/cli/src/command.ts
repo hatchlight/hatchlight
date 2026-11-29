@@ -28,6 +28,8 @@ export interface Io {
 	open(url: string): void;
 	/** A person answers at a terminal, rather than a script or a pipe. */
 	interactive: boolean;
+	/** Forgets what was typed before now, so it answers no question to come. */
+	discardTyped(): Promise<void>;
 	/** A line the person types; null when they are done (Ctrl+D, Ctrl+C). */
 	readLine(prompt: string): Promise<string | null>;
 	/** Like `readLine`, without showing what is typed, for keys. */
@@ -47,13 +49,25 @@ export interface Context {
 	startedServer: boolean;
 	/** How often something being waited for is looked at. */
 	pollMs?: number;
+	/** How long stopping what is being made may take (default: 10 s). */
+	stopMs?: number;
+	/** Chance, from 0 up to 1 (default: `Math.random`). */
+	random?: () => number;
 }
 
 /** The command was given wrong; says how. */
 export class UsageError extends Error {}
 
 /** Exit codes. */
-export const EXIT = { ok: 0, failed: 1, usage: 2, interrupted: 130 } as const;
+export const EXIT = {
+	ok: 0,
+	failed: 1,
+	usage: 2,
+	interrupted: 130,
+	/** By the terminal closing (SIGHUP), or told to end (SIGTERM). */
+	hungUp: 129,
+	terminated: 143,
+} as const;
 
 export type Values = Record<string, string | boolean | string[] | undefined>;
 
@@ -72,6 +86,11 @@ export interface Command {
 	 * while nothing is ends the command.
 	 */
 	interruptible?: "once" | "repeat";
+	/**
+	 * Being ended by a signal, or by its terminal closing, is taken as a first
+	 * Ctrl+C, also at a question: the command has things to stop first.
+	 */
+	stopsOnSignals?: boolean;
 	run(values: Values, positionals: string[], context: Context): Promise<number>;
 }
 

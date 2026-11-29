@@ -7,6 +7,8 @@ import {
 	type Judge,
 	type LocalEngineSpec,
 	type LocalModelSpec,
+	type Session,
+	writeServerInfo,
 } from "@hatchlight/core";
 import { zip } from "@hatchlight/core/testing";
 import { createApp, createRuntime } from "@hatchlight/server";
@@ -91,8 +93,16 @@ export interface TerminalOptions {
 	judge?: Judge;
 	/** A person typing these lines, in order; unset, a script runs it. */
 	typed?: string[];
+	/** Called as each question is asked, before it is answered. */
+	onPrompt?: (prompt: string) => void | Promise<void>;
+	/** How long stopping what is being made may take. */
+	stopMs?: number;
+	/** Chance, where the command uses it. */
+	random?: () => number;
 	/** What is piped into the command. */
 	piped?: string;
+	/** The paid models' names, in place of alpha and beta. */
+	fakes?: string[];
 	/** The catalog, in place of the one tiny model. */
 	localModels?: LocalModelSpec[];
 	/** Answers for addresses the fake downloads do not know, such as Hugging Face's. */
@@ -102,7 +112,7 @@ export interface TerminalOptions {
 /** A person at a terminal, using a real Hatchlight whose models are fakes. */
 export async function terminal(options: TerminalOptions = {}) {
 	const dir = await mkdtemp(join(tmpdir(), "hatchlight-cli-"));
-	const provider = new FakeProvider();
+	const provider = new FakeProvider("fake", options.fakes);
 	const runtime = await createRuntime({
 		dataDir: join(dir, "data"),
 		providers: [provider],
@@ -135,7 +145,10 @@ export async function terminal(options: TerminalOptions = {}) {
 	const err: string[] = [];
 	const opened: string[] = [];
 	const prompts: string[] = [];
+	const statuses: string[] = [];
 	const typed = [...(options.typed ?? [])];
+	/** Lines typed before they were asked for. */
+	const ahead: string[] = [];
 	cleanups.push(async () => {
 		provider.gate = null;
 		await runtime.engine.idle();
@@ -145,7 +158,8 @@ export async function terminal(options: TerminalOptions = {}) {
 	});
 	const answer = async (prompt: string) => {
 		prompts.push(prompt);
-		return typed.shift() ?? null;
+		await options.onPrompt?.(prompt);
+		return ahead.shift() ?? typed.shift() ?? null;
 	};
 	const run = async (name: string, args: string[] = []) => {
 		out.length = 0;
@@ -159,10 +173,14 @@ export async function terminal(options: TerminalOptions = {}) {
 			dataDir: join(dir, "data"),
 			startedServer: options.startedServer ?? false,
 			pollMs: 5,
+			...(options.stopMs && { stopMs: options.stopMs }),
+			...(options.random && { random: options.random }),
 			io: {
 				out: (line) => out.push(line),
 				err: (line) => err.push(line),
-				status: () => {},
+				status: (line) => {
+					if (line != null) statuses.push(line);
+				},
 				cwd: dir,
 				signal: stop.signal,
 				nextInterrupt: () => {
@@ -171,6 +189,9 @@ export async function terminal(options: TerminalOptions = {}) {
 				},
 				open: (target) => opened.push(target),
 				interactive: options.typed != null,
+				discardTyped: async () => {
+					ahead.length = 0;
+				},
 				readLine: answer,
 				readSecret: answer,
 				readAll: async () => options.piped ?? "",
@@ -187,8 +208,33 @@ export async function terminal(options: TerminalOptions = {}) {
 		err,
 		opened,
 		prompts,
+		/** What is still to be typed. */
+		typed,
+		statuses,
 		dir,
 		provider,
+		/** The person's sessions, as the app lists them. */
+		sessions: async () =>
+			(await (
+				await app.fetch(new Request(`${url}/api/sessions`))
+			).json()) as Session[],
+		/** A line typed before anything asks for one. */
+		typeAhead: (line: string) => ahead.push(line),
+		/** Serves over HTTP, where a program of its own finds it. */
+		serve: async () => {
+			const server = Bun.serve({
+				port: 0,
+				hostname: "127.0.0.1",
+				idleTimeout: 0,
+				fetch: (request) => app.fetch(request),
+			});
+			cleanups.push(() => server.stop(true));
+			await writeServerInfo(join(dir, "data"), {
+				pid: process.pid,
+				url: `http://127.0.0.1:${server.port}`,
+			});
+			return join(dir, "data");
+		},
 		/** Ctrl+C, for commands that stop waiting once. */
 		interrupt: () => stop.abort(),
 		/** Ctrl+C, for what a conversation waits on now. */

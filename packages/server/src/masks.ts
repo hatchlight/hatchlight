@@ -14,7 +14,7 @@ const unreadable = () =>
 	new ValidationError("The mask cannot be read as a picture");
 
 /** A picture's pixels, four bytes each: red, green, blue and opacity. */
-interface Pixels {
+export interface Pixels {
 	width: number;
 	height: number;
 	rgba: Uint8Array;
@@ -78,7 +78,7 @@ export async function assertPictureSize(data: Uint8Array): Promise<void> {
 }
 
 /** Reads any picture Bun can open, through PNG, as 8-bit RGBA pixels. */
-async function pixels(data: Uint8Array): Promise<Pixels> {
+export async function pixels(data: Uint8Array): Promise<Pixels> {
 	await assertPictureSize(data);
 	let png: Uint8Array;
 	try {

@@ -11,6 +11,7 @@ import { Api } from "./api";
 import {
 	COMMANDS,
 	type Command,
+	type Context,
 	EXIT,
 	type Io,
 	parse,
@@ -19,7 +20,14 @@ import {
 import { launcher, openInBrowser, serverArgs } from "./launcher";
 
 /** A line typed at the terminal, shown as typed or not at all. */
-function ask(prompt: string, shown: boolean): Promise<string | null> {
+function ask(
+	prompt: string,
+	shown: boolean,
+	interrupted: () => void,
+	/** Ends the question without an answer. */
+	stop?: AbortSignal,
+): Promise<string | null> {
+	if (stop?.aborted) return Promise.resolve(null);
 	return new Promise((done) => {
 		if (!shown) process.stderr.write(prompt);
 		const lines = createInterface({
@@ -31,8 +39,18 @@ function ask(prompt: string, shown: boolean): Promise<string | null> {
 			terminal: true,
 		});
 		let answer: string | null = null;
-		lines.on("SIGINT", () => lines.close());
+		lines.on("SIGINT", () => {
+			interrupted();
+			lines.close();
+		});
+		const close = () => {
+			// First: without its terminal it fails, or never says that it closed.
+			done(answer);
+			lines.close();
+		};
+		stop?.addEventListener("abort", close);
 		lines.on("close", () => {
+			stop?.removeEventListener("abort", close);
 			if (!shown) process.stderr.write("\n");
 			done(answer);
 		});
@@ -43,6 +61,34 @@ function ask(prompt: string, shown: boolean): Promise<string | null> {
 	});
 }
 
+/** Nothing typed for this long: what had been is read. */
+const QUIET_MS = 50;
+/** A key held down does not keep the question from coming. */
+const DISCARD_MS = 1000;
+
+/** Reads what was typed so far, and forgets it, but for Ctrl+C. */
+async function discardTyped(interrupted: () => void): Promise<void> {
+	const { stdin } = process;
+	if (!stdin.isTTY) return;
+	let last = Date.now();
+	const until = last + DISCARD_MS;
+	const drop = (chunk: Buffer | string) => {
+		if (Buffer.from(chunk).includes(3)) interrupted();
+		last = Date.now();
+	};
+	// Raw, the terminal also gives a line not ended yet.
+	stdin.setRawMode(true);
+	stdin.on("data", drop);
+	stdin.resume();
+	while (Date.now() < Math.min(last + QUIET_MS, until)) await Bun.sleep(5);
+	stdin.off("data", drop);
+	stdin.pause();
+	stdin.setRawMode(false);
+}
+
+/** A closing terminal's signals come within this long of each other. */
+const REPEAT_MS = 500;
+
 /** Waits for Ctrl+C as the command asks to take it. */
 class Interrupts {
 	/** The first Ctrl+C, for "once". */
@@ -51,15 +97,70 @@ class Interrupts {
 	private waiting: AbortController | null = null;
 	/** How the running command takes Ctrl+C; unset until it runs. */
 	mode: Command["interruptible"] | null = null;
+	/** The running command stops things first, whatever ends it. */
+	stopsOnSignals = false;
+	/** The exit code of the signal that ended the command, if one did. */
+	ended: number | null = null;
+	/** Its terminal is gone: nothing can be written to it. */
+	hungUp = false;
+
+	/** What a question is ended by, besides being answered. */
+	get question(): AbortSignal | undefined {
+		return this.stopsOnSignals ? this.first.signal : undefined;
+	}
+
+	/** Whether a signal asked to end: Ctrl+C or another. */
+	private signaled = false;
+	private signaledAt = 0;
+
+	/** Signals this soon after the first are the same event. */
+	constructor(private repeatMs = REPEAT_MS) {}
+
+	/**
+	 * A signal to end: the first as a first Ctrl+C, a later one at once. A
+	 * closing terminal sends several together, which are one.
+	 */
+	end(code: number): void {
+		const again = this.signaled;
+		this.mark();
+		this.ended ??= code;
+		if (again) {
+			if (Date.now() - this.signaledAt < this.repeatMs) return;
+			process.exit(this.ended);
+		}
+		this.first.abort();
+	}
+
+	/** Notes the first signal, and when it came. */
+	private mark(): void {
+		if (this.signaled) return;
+		this.signaled = true;
+		this.signaledAt = Date.now();
+	}
+
+	/** Its terminal is gone, which is told by no signal, or before it. */
+	hangUp(): void {
+		this.hungUp = true;
+		this.ended ??= EXIT.hungUp;
+		this.first.abort();
+	}
 
 	next(): AbortSignal {
 		this.waiting = new AbortController();
 		return this.waiting.signal;
 	}
 
+	/** Ctrl+C at a question: it ends the question, which tells the command. */
+	atQuestion(): void {
+		if (this.mode !== "once") return;
+		this.mark();
+		this.first.abort();
+	}
+
 	/** One Ctrl+C: stops what is waited on, or the program. */
 	take(): void {
 		if (this.mode === "once" && !this.first.signal.aborted) {
+			this.mark();
 			this.first.abort();
 			return;
 		}
@@ -71,7 +172,7 @@ class Interrupts {
 			this.waiting.abort();
 			return;
 		}
-		process.exit(EXIT.interrupted);
+		process.exit(this.ended ?? EXIT.interrupted);
 	}
 }
 
@@ -85,15 +186,17 @@ function terminal(interrupts: Interrupts): Io {
 	};
 	return {
 		out: (line) => {
+			if (interrupts.hungUp) return;
 			clear();
 			process.stdout.write(`${line}\n`);
 		},
 		err: (line) => {
+			if (interrupts.hungUp) return;
 			clear();
 			process.stderr.write(`${line}\n`);
 		},
 		status: (line) => {
-			if (!tty) return;
+			if (!tty || interrupts.hungUp) return;
 			if (line == null) return clear();
 			const width = process.stderr.columns || 80;
 			const fitted =
@@ -106,26 +209,44 @@ function terminal(interrupts: Interrupts): Io {
 		nextInterrupt: () => interrupts.next(),
 		open: openInBrowser,
 		interactive: process.stdin.isTTY === true,
+		discardTyped: async () => {
+			if (interrupts.question?.aborted) return;
+			await discardTyped(() => interrupts.take());
+		},
 		readLine: (prompt) => {
 			clear();
-			return ask(prompt, true);
+			return ask(
+				prompt,
+				true,
+				() => interrupts.atQuestion(),
+				interrupts.question,
+			);
 		},
 		readSecret: (prompt) => {
 			clear();
-			return ask(prompt, false);
+			return ask(
+				prompt,
+				false,
+				() => interrupts.atQuestion(),
+				interrupts.question,
+			);
 		},
 		readAll: () => Bun.stdin.text(),
 	};
 }
 
+/** Times a command keeps, when not those it has. */
+type CommandTimes = Pick<Context, "pollMs" | "stopMs"> & { repeatMs?: number };
+
 /** Runs a command such as `hatchlight generate`; returns the exit code. */
 export async function runCommand(
 	name: string,
 	args: string[],
+	times: CommandTimes = {},
 ): Promise<number> {
 	const command = COMMANDS[name];
 	if (!command) throw new Error(`No command ${name}`);
-	const interrupts = new Interrupts();
+	const interrupts = new Interrupts(times.repeatMs);
 	// Connecting, and commands that do not wait, end at once.
 	process.on("SIGINT", () => interrupts.take());
 	const io = terminal(interrupts);
@@ -157,15 +278,31 @@ export async function runCommand(
 			io.status(null);
 		}
 		interrupts.mode = command.interruptible;
-		return await command.run(values, positionals, {
+		if (command.stopsOnSignals) {
+			interrupts.stopsOnSignals = true;
+			process.on("SIGTERM", () => interrupts.end(EXIT.terminated));
+			process.on("SIGHUP", () => {
+				interrupts.hungUp = true;
+				interrupts.end(EXIT.hungUp);
+			});
+			// The terminal can be gone before its signal comes.
+			for (const stream of [process.stdin, process.stdout, process.stderr]) {
+				stream.on("error", () => interrupts.hangUp());
+			}
+		}
+		const code = await command.run(values, positionals, {
 			api: new Api(connection.url),
 			io,
 			url: connection.url,
 			dataDir,
 			startedServer: connection.started,
+			pollMs: times.pollMs,
+			stopMs: times.stopMs,
 		});
+		return code === EXIT.ok ? code : (interrupts.ended ?? code);
 	} catch (error) {
 		io.status(null);
+		if (interrupts.ended != null) return interrupts.ended;
 		if (error instanceof UsageError) {
 			io.err(error.message);
 			io.err(`See: hatchlight ${name} --help`);

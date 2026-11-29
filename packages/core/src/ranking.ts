@@ -198,6 +198,7 @@ export function rankModels(
 		example: { assetId: string; at: number } | null;
 	}
 	const tallies = new Map<string, Tally>();
+	const pairs = new Map<string, NonNullable<Ranking["pairs"]>[number]>();
 	let comparisons = 0;
 	for (const { turn, assetId, modelId } of picked) {
 		const made = turn.jobs.filter((job) => job.status === "succeeded");
@@ -218,6 +219,15 @@ export function rankModels(
 			continue;
 		}
 		comparisons++;
+		const met = [...models].sort();
+		for (const [i, a] of met.entries()) {
+			for (const b of met.slice(i + 1)) {
+				const pair = pairs.get(JSON.stringify([a, b]));
+				if (pair) pair.comparisons++;
+				else
+					pairs.set(JSON.stringify([a, b]), { models: [a, b], comparisons: 1 });
+			}
+		}
 		for (const job of made) {
 			let tally = tallies.get(job.modelId);
 			if (!tally) {
@@ -266,5 +276,10 @@ export function rankModels(
 			b.wins - a.wins ||
 			a.name.localeCompare(b.name, "en"),
 	);
-	return { models, comparisons, minComparisons: MIN_COMPARISONS };
+	return {
+		models,
+		comparisons,
+		minComparisons: MIN_COMPARISONS,
+		pairs: [...pairs.values()],
+	};
 }

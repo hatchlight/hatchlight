@@ -120,6 +120,27 @@ const rank = (turns: PickedTurn[], options = {}) =>
 	rankModels(turns, { model: (id) => MODELS.get(id), ...options });
 
 describe("ranking", () => {
+	test("ids with spaces are not taken for others", () => {
+		const { pairs } = rank([
+			picked([job("x"), job("y z")], "x"),
+			picked([job("x y"), job("z")], "z"),
+		]);
+		expect(pairs?.map((p) => p.comparisons)).toEqual([1, 1]);
+	});
+
+	test("says which models met, whatever order they were made in", () => {
+		const { pairs } = rank([
+			picked([job("local/a"), job("paid/b")], "local/a"),
+			picked([job("paid/b"), job("local/a")], "local/a"),
+			picked([job("local/a"), job("paid/b"), job("local/c")], "local/a"),
+		]);
+		expect(pairs).toEqual([
+			{ models: ["local/a", "paid/b"], comparisons: 3 },
+			{ models: ["local/a", "local/c"], comparisons: 1 },
+			{ models: ["local/c", "paid/b"], comparisons: 1 },
+		]);
+	});
+
 	test("counts wins over comparisons, with medians per picture", () => {
 		const ranking = rank([
 			picked([job("local/a"), job("paid/b")], "local/a"),

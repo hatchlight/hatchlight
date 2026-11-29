@@ -882,6 +882,9 @@ export function createApp(options: AppOptions): Hono {
 		if (body.sessionId != null && typeof body.sessionId !== "string") {
 			throw new ValidationError("sessionId must be a string");
 		}
+		if (body.sessionTitle != null && typeof body.sessionTitle !== "string") {
+			throw new ValidationError("sessionTitle must be a string");
+		}
 		if (demo) {
 			// Only the demo's model, if it costs nothing, and at most what the
 			// demo allows.

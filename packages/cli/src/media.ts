@@ -16,6 +16,7 @@ import {
 	type ProgressStage,
 	type PromptKind,
 	RANKING_PERIODS,
+	type Ranking,
 	type RankingPeriod,
 	type TurnView,
 } from "@hatchlight/core/types";
@@ -172,7 +173,7 @@ export function libraryEntryNamed(
 	);
 }
 
-const seconds = (job: JobView) =>
+export const seconds = (job: JobView) =>
 	job.startedAt && job.finishedAt
 		? `${((job.finishedAt - job.startedAt) / 1000).toFixed(1)} s`
 		: "";
@@ -531,6 +532,30 @@ const WAIT_OPTIONS: ParseArgsOptionsConfig = {
 	"allow-paid": { type: "boolean", default: false },
 };
 
+/** Shows a ranking, best first. */
+export function showRanking(ranking: Ranking, io: Io): void {
+	for (const line of table(
+		ranking.models.map((m, i) => [
+			`${i + 1}.`,
+			m.name,
+			`${m.wins}/${m.comparisons}`,
+			`${Math.round(m.winRate * 100)}%`,
+			m.msPerOutput == null ? "-" : duration(m.msPerOutput / 1000),
+			m.usdPerOutput == null
+				? "-"
+				: m.usdPerOutput === 0
+					? "free"
+					: money(m.usdPerOutput),
+			m.few ? "few comparisons" : "",
+		]),
+	)) {
+		io.out(line);
+	}
+	io.err(
+		`Sorted by a cautious win rate: under ${ranking.minComparisons} comparisons a model ranks lower than its wins alone say.`,
+	);
+}
+
 export const MEDIA_COMMANDS: Record<string, Command> = {
 	models: {
 		summary: "List the models that can be used now",
@@ -865,8 +890,9 @@ ${COMMON_HELP}`,
 		usage: `Usage: hatchlight ranking [options]
 
 Ranks the models compared on this computer by how often their result was
-picked as the best (in the app), with the median time and cost per picture.
-Models with few comparisons are marked: their win rate says little yet.
+picked as the best, in the app or with \`hatchlight rank\`, with the median
+time and cost per picture. Models with few comparisons are marked: their win
+rate says little yet.
 
   --kind <k>        Only prompts of a kind: ${PROMPT_KINDS.join(", ")}
   --media <m>       image or video
@@ -904,30 +930,11 @@ ${COMMON_HELP}`,
 			}
 			if (ranking.models.length === 0) {
 				io.err(
-					"No comparison has a pick yet. Compare models on one prompt in the app and mark the best result.",
+					"No comparison has a pick yet. Compare models with `hatchlight rank`, or in the app, and choose the best result.",
 				);
 				return EXIT.ok;
 			}
-			for (const line of table(
-				ranking.models.map((m, i) => [
-					`${i + 1}.`,
-					m.name,
-					`${m.wins}/${m.comparisons}`,
-					`${Math.round(m.winRate * 100)}%`,
-					m.msPerOutput == null ? "-" : duration(m.msPerOutput / 1000),
-					m.usdPerOutput == null
-						? "-"
-						: m.usdPerOutput === 0
-							? "free"
-							: money(m.usdPerOutput),
-					m.few ? "few comparisons" : "",
-				]),
-			)) {
-				io.out(line);
-			}
-			io.err(
-				`Sorted by a cautious win rate: under ${ranking.minComparisons} comparisons a model ranks lower than its wins alone say.`,
-			);
+			showRanking(ranking, io);
 			return EXIT.ok;
 		},
 	},

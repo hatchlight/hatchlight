@@ -410,7 +410,7 @@ function rankingLines(ranking: Ranking, kind?: PromptKind): string[] {
 	const what = kind ? ` for ${kind} prompts` : "";
 	if (ranking.models.length === 0) {
 		return [
-			`The user has not picked a best result in any comparison${what} yet. In the Hatchlight app they can compare models on one prompt and mark the best result.`,
+			`The user has not picked a best result in any comparison${what} yet. They can compare models on one prompt and mark the best result, in the Hatchlight app or with \`hatchlight rank\`.`,
 		];
 	}
 	return [

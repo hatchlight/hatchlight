@@ -295,7 +295,7 @@ export class ReelService {
 		input: CreateTurnInput,
 	): Promise<{ session: Session; turn: TurnView }> {
 		this.assertRoom(ctx);
-		const { sessionId, modelIds, ...rawParams } = input;
+		const { sessionId, sessionTitle, modelIds, ...rawParams } = input;
 		const parsed = generationParamsSchema.safeParse(rawParams);
 		if (!parsed.success) {
 			throw new ValidationError(
@@ -353,7 +353,7 @@ export class ReelService {
 			session = {
 				id: newId("ses"),
 				userId: ctx.userId,
-				title: params.prompt.slice(0, 80),
+				title: (sessionTitle?.trim() || params.prompt).slice(0, 80),
 				createdAt: now,
 				updatedAt: now,
 			};
