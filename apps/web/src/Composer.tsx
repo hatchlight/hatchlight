@@ -616,7 +616,7 @@ export function Composer(props: Props) {
 						leaveSheet();
 						setPicking(true);
 					}}
-					className="h-11 justify-start gap-2 rounded-xl border-dashed text-dim hover:text-ink dark:bg-transparent"
+					className="min-h-11 justify-start gap-2 rounded-xl border-dashed text-dim hover:text-ink dark:bg-transparent"
 				>
 					<Plus />
 					{t("composer.chooseModel")}
@@ -1133,7 +1133,7 @@ export function Composer(props: Props) {
 									variant="outline"
 									onClick={() => setSetting(true)}
 									data-tour="composer-settings"
-									className="h-10 shrink-0 gap-2 rounded-full border-[#2c2c32] bg-panel px-3.5 dark:bg-panel"
+									className="min-h-10 shrink-0 gap-2 rounded-full border-[#2c2c32] bg-panel px-3.5 dark:bg-panel"
 								>
 									<SlidersHorizontal />
 									{summary}
@@ -1143,7 +1143,7 @@ export function Composer(props: Props) {
 								<Button
 									variant="outline"
 									onClick={() => inspector.onOpenChange(true)}
-									className="h-10 shrink-0 gap-2 rounded-full border-[#2c2c32] bg-panel px-3.5 dark:bg-panel"
+									className="min-h-10 shrink-0 gap-2 rounded-full border-[#2c2c32] bg-panel px-3.5 dark:bg-panel"
 								>
 									{inspector.thumb && (
 										<img
@@ -1258,7 +1258,7 @@ export function Composer(props: Props) {
 								}}
 								disabled={!canSend}
 								data-tour="composer-generate"
-								className="h-11 px-5 text-[15px]"
+								className="min-h-11 px-5 text-[15px]"
 							>
 								{total > 0
 									? t("composer.make", { count: total })

@@ -27,6 +27,9 @@ jobs:
       - run: bun run typecheck
       - run: bun test
       - run: bun run build
+      # Uses the Chrome that comes with the runner.
+      - run: bun run check:layout
+        timeout-minutes: 10
 
   # The desktop shell is otherwise only compiled when a release is tagged.
   desktop:

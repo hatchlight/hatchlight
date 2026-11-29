@@ -1,0 +1,237 @@
+/**
+ * Opens the built app in a browser and fails when a text leaves the button,
+ * tab or badge it belongs to, or one of these leaves the card around it.
+ * Translations are often longer than English, so every language is opened at
+ * several widths.
+ *
+ *   bun run build && bun run check:layout
+ *
+ * It needs Google Chrome, or the path of a Chromium in CHROME_PATH.
+ */
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium, type Page } from "playwright-core";
+
+const LANGUAGES = ["en", "pt-BR", "es", "de"];
+const WIDTHS = [390, 820, 1024, 1440];
+
+/** Long enough for a slow runner, short enough not to hold one for hours. */
+const DEADLINE_MS = 8 * 60_000;
+
+const data = await mkdtemp(join(tmpdir(), "hatchlight-layout-"));
+const server = Bun.spawn(
+	[
+		process.execPath,
+		join(import.meta.dir, "../packages/cli/src/index.ts"),
+		"--port",
+		"0",
+		"--data-dir",
+		data,
+		"--no-open",
+	],
+	{
+		env: { ...process.env, HATCHLIGHT_FAKE: "1" },
+		// Into a file: a pipe closed early would break the server's next line.
+		stdout: Bun.file(join(data, "server.log")),
+		stderr: "inherit",
+	},
+);
+
+const deadline = setTimeout(async () => {
+	console.error("The check took too long.");
+	server.kill("SIGKILL");
+	await rm(data, { recursive: true, force: true });
+	process.exit(1);
+}, DEADLINE_MS);
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+	process.on(signal, async () => {
+		server.kill();
+		await rm(data, { recursive: true, force: true });
+		process.exit(1);
+	});
+}
+
+/** The address the server says it listens on. */
+async function address(): Promise<string> {
+	let said = "";
+	for (let tries = 0; tries < 120 && server.exitCode === null; tries++) {
+		said = await Bun.file(join(data, "server.log")).text();
+		const found = said.match(/http:\/\/localhost:\d+\s/);
+		if (found) return found[0].trim();
+		await Bun.sleep(250);
+	}
+	throw new Error(`The server did not start: ${said}`);
+}
+
+/** Makes a picture with the fake provider, and waits for it. */
+async function makePicture(base: string): Promise<string> {
+	const models = (await (await fetch(`${base}/api/models`)).json()) as {
+		id: string;
+		media: string;
+		providerId: string;
+	}[];
+	const model = models.find(
+		(m) => m.providerId === "fake" && m.media === "image",
+	);
+	if (!model) throw new Error("The fake provider offers no image model");
+	const made = await fetch(`${base}/api/turns`, {
+		method: "POST",
+		headers: { "content-type": "application/json", origin: base },
+		body: JSON.stringify({ prompt: "a red fox", modelIds: [model.id] }),
+	});
+	if (!made.ok) throw new Error(`No turn was made: ${await made.text()}`);
+	const { session } = (await made.json()) as { session: { id: string } };
+	for (let tries = 0; tries < 60; tries++) {
+		const gallery = (await (
+			await fetch(`${base}/api/gallery`)
+		).json()) as unknown[];
+		if (gallery.length > 0) return session.id;
+		await Bun.sleep(500);
+	}
+	throw new Error("The fake provider made no picture");
+}
+
+/** What leaves its box on the page, in words. */
+const spills = (page: Page): Promise<string[]> =>
+	page.evaluate(() => {
+		const found: string[] = [];
+		const name = (element: Element) =>
+			`"${(element.textContent ?? "").trim().slice(0, 60)}"`;
+		for (const element of document.querySelectorAll(
+			"button, [role=tab], [data-slot=button], [data-slot=badge]",
+		)) {
+			const box = element.getBoundingClientRect();
+			if (box.width < 2 || box.height < 2 || element.closest(".sr-only"))
+				continue;
+			const card = element
+				.closest("[data-slot=card], [role=dialog], [role=alertdialog]")
+				?.getBoundingClientRect();
+			if (card && (box.right > card.right + 1 || box.left < card.left - 1))
+				found.push(`${name(element)} leaves its card`);
+			// Neighbours laid out in one row or grid never cover each other.
+			const next = element.nextElementSibling;
+			if (next?.matches("[data-slot=button], [data-slot=badge]")) {
+				const other = next.getBoundingClientRect();
+				if (
+					getComputedStyle(element).position !== "absolute" &&
+					getComputedStyle(next).position !== "absolute" &&
+					other.width > 1 &&
+					Math.min(box.right, other.right) - Math.max(box.left, other.left) >
+						1 &&
+					Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top) > 1
+				)
+					found.push(`${name(element)} covers ${name(next)}`);
+			}
+			// What is cut on purpose, with an ellipsis, spills nowhere.
+			const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+			while (walker.nextNode()) {
+				const node = walker.currentNode;
+				const parent = node.parentElement;
+				if (!parent || parent.closest(".sr-only")) continue;
+				if (getComputedStyle(parent).textOverflow === "ellipsis") continue;
+				const range = document.createRange();
+				range.selectNodeContents(node);
+				const text = range.getBoundingClientRect();
+				if (
+					text.width > 1 &&
+					(text.left < box.left - 1 ||
+						text.right > box.right + 1 ||
+						text.top < box.top - 1 ||
+						text.bottom > box.bottom + 1)
+				) {
+					found.push(`${name(element)} spills out of itself`);
+					break;
+				}
+			}
+		}
+		return [...new Set(found)];
+	});
+
+const failures: string[] = [];
+let checked = 0;
+try {
+	const base = await address();
+	const session = await makePicture(base);
+	const browser = await chromium.launch(
+		process.env.CHROME_PATH
+			? { executablePath: process.env.CHROME_PATH }
+			: { channel: "chrome" },
+	);
+	try {
+		for (const language of LANGUAGES) {
+			for (const width of WIDTHS) {
+				const context = await browser.newContext({
+					viewport: { width, height: 900 },
+					reducedMotion: "reduce",
+				});
+				await context.addInitScript((code) => {
+					localStorage.setItem("hatchlight.language", code);
+					localStorage.setItem("hatchlight.welcomed", "1");
+				}, language);
+				// The longest badges, whatever the computer running this.
+				await context.route("**/api/local-models", async (route) => {
+					const response = await route.fetch();
+					const view = await response.json();
+					for (const model of view.models) {
+						for (const variant of model.variants) variant.fit = "offload";
+					}
+					await route.fulfill({ response, json: view });
+				});
+				const page = await context.newPage();
+				const check = async (screen: string) => {
+					// Fonts change how wide a text is.
+					await page.evaluate(() => document.fonts.ready.then(() => {}));
+					await page.waitForTimeout(150);
+					const shown = await page.evaluate(
+						() => document.documentElement.lang,
+					);
+					if (shown !== language)
+						throw new Error(`${screen} is in ${shown}, not ${language}`);
+					checked++;
+					for (const spill of await spills(page)) {
+						failures.push(`${screen}, ${language}, ${width} px: ${spill}`);
+					}
+				};
+				const open = async (hash: string, ready: string) => {
+					await page.goto("about:blank");
+					await page.goto(`${base}/${hash}`);
+					await page.locator(ready).first().waitFor();
+				};
+				await open("#/models", "li[id^=model-]");
+				await check("models");
+				await open("#/settings", "li[id^=model-] [data-slot=badge]");
+				await check("settings");
+				await open("#/ranking", "main [data-slot=card]");
+				await check("ranking");
+				await open("#/library", "main [data-slot=button]");
+				await check("library");
+				await open(`#/s/${session}`, "main article img");
+				await page.locator("main article img").first().click();
+				await page.waitForTimeout(400);
+				await check("session, picture chosen");
+				await open("#/gallery", "main li img");
+				await page.locator("main li button:has(img)").first().click();
+				await page.locator("[role=dialog], dialog[open]").first().waitFor();
+				await check("lightbox");
+				await context.unrouteAll({ behavior: "ignoreErrors" });
+				await context.close();
+			}
+		}
+	} finally {
+		await browser.close();
+	}
+} finally {
+	server.kill();
+	await Promise.race([server.exited, Bun.sleep(5000)]);
+	server.kill("SIGKILL");
+	clearTimeout(deadline);
+	await rm(data, { recursive: true, force: true });
+}
+
+if (failures.length > 0) {
+	console.error(failures.join("\n"));
+	console.error(`\n${failures.length} texts leave their box.`);
+	process.exit(1);
+}
+console.log(`${checked} screens checked: every text fits its box.`);

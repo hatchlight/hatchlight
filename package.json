@@ -17,12 +17,14 @@
 		"dev:web": "bun run --filter '@hatchlight/web' dev",
 		"dev:site": "bun run --filter '@hatchlight/site' dev",
 		"preview:windows": "bun scripts/preview-windows.ts",
-		"eval:improve": "bun scripts/eval-improve.ts"
+		"eval:improve": "bun scripts/eval-improve.ts",
+		"check:layout": "bun scripts/check-layout.ts"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.8",
 		"@types/bun": "latest",
 		"fast-check": "4.10.3",
+		"playwright-core": "1.65.1",
 		"typescript": "^7.0.2"
 	},
 	"overrides": {

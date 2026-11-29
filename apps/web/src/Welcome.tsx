@@ -69,7 +69,7 @@ function FirstPrompt(props: {
 					type="submit"
 					variant="aurora"
 					disabled={!canSend}
-					className="h-12 px-6 text-[15px] max-sm:w-full"
+					className="min-h-12 px-6 text-[15px] max-sm:w-full"
 				>
 					{props.busy ? t("welcome.generating") : t("welcome.generate")}
 				</Button>
@@ -82,7 +82,7 @@ function FirstPrompt(props: {
 						variant="outline"
 						aria-pressed={prompt === suggestion.prompt}
 						onClick={() => setPrompt(suggestion.prompt)}
-						className="h-10 rounded-full px-4 text-soft aria-pressed:border-ink aria-pressed:text-ink dark:bg-panel"
+						className="min-h-10 rounded-full px-4 text-soft aria-pressed:border-ink aria-pressed:text-ink dark:bg-panel"
 					>
 						{suggestion.label}
 					</Button>
@@ -142,7 +142,7 @@ export function Welcome(props: {
 			<Button
 				variant="link"
 				onClick={props.onSkip}
-				className="rise-in relative h-10 self-start px-0 text-dim decoration-line-strong underline-offset-4 hover:text-ink"
+				className="rise-in relative min-h-10 self-start px-0 text-dim decoration-line-strong underline-offset-4 hover:text-ink"
 				style={{ "--i": 8 } as CSSProperties}
 			>
 				{t("welcome.skip")}
@@ -198,7 +198,7 @@ function DemoWelcome(props: {
 				<Button
 					variant="link"
 					onClick={props.onSkip}
-					className="rise-in relative h-10 self-start px-0 text-dim decoration-line-strong underline-offset-4 hover:text-ink"
+					className="rise-in relative min-h-10 self-start px-0 text-dim decoration-line-strong underline-offset-4 hover:text-ink"
 				>
 					{t("welcome.skip")}
 				</Button>

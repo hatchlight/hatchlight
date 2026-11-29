@@ -323,7 +323,10 @@ function FitBadge({
 	const fit = localFit(model);
 	if (recommended) {
 		return (
-			<Badge variant="outline" className="h-6 border-gold/40 px-2.5 text-gold">
+			<Badge
+				variant="outline"
+				className="min-h-6 border-gold/40 px-2.5 text-gold"
+			>
 				<SparklesIcon aria-hidden="true" />
 				{t("models.badge.recommended")}
 			</Badge>
@@ -342,9 +345,15 @@ function FitBadge({
 					: t("models.badge.none");
 	return (
 		<Badge
-			className={cn("h-6 px-2.5 font-normal", FIT_BADGE[writes ? "gpu" : fit])}
+			className={cn(
+				"min-h-6 px-2.5 font-normal",
+				FIT_BADGE[writes ? "gpu" : fit],
+			)}
 		>
-			<span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+			<span
+				aria-hidden="true"
+				className="size-1.5 shrink-0 rounded-full bg-current"
+			/>
 			{text}
 		</Badge>
 	);
@@ -435,7 +444,7 @@ export function ModelCard({
 						<Badge
 							variant="outline"
 							className={cn(
-								"h-6 px-2.5 font-normal",
+								"min-h-6 px-2.5 font-normal",
 								COMMERCIAL_STYLE[model.commercial.kind],
 							)}
 						>
@@ -898,7 +907,7 @@ function Catalog({ view, focus }: { view: LocalModelsView; focus?: string }) {
 					<Button
 						variant="link"
 						onClick={() => setFilter(NO_FILTER)}
-						className="h-10 px-1 text-ink underline"
+						className="min-h-10 px-1 text-ink underline"
 					>
 						{t("models.filter.clear")}
 					</Button>

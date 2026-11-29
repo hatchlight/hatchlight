@@ -898,7 +898,7 @@ function KeyForm(props: { routes: ModelSpec[]; providers: ProviderStatus[] }) {
 						variant="aurora"
 						size="lg"
 						disabled={!key.trim() || save.isPending}
-						className="h-11"
+						className="min-h-11"
 					>
 						{t("picker.saveKey")}
 					</Button>

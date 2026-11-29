@@ -770,7 +770,7 @@ export function SignOut({ className }: { className?: string }) {
 			variant="ghost"
 			onClick={() => out.mutate()}
 			disabled={out.isPending}
-			className={cn("h-10", className)}
+			className={cn("min-h-10", className)}
 		>
 			<LogOutIcon aria-hidden="true" />
 			{t("account.signOut")}

@@ -138,7 +138,7 @@ function Confirm(props: {
 					variant="aurora"
 					disabled={props.busy}
 					onClick={() => props.onAnswer(true)}
-					className="h-11"
+					className="min-h-11"
 				>
 					{t("assistant.pay", { cost })}
 				</Button>
@@ -146,7 +146,7 @@ function Confirm(props: {
 					variant="outline"
 					disabled={props.busy}
 					onClick={() => props.onAnswer(false)}
-					className="h-11"
+					className="min-h-11"
 				>
 					{t("assistant.freeOnly")}
 				</Button>
@@ -525,7 +525,7 @@ export function Assistant({ sessionId, addReference }: Props) {
 												stop.mutate();
 											}}
 											disabled={stop.isPending}
-											className="h-10 gap-2"
+											className="min-h-10 gap-2"
 										>
 											<Square className="size-3.5 fill-current" />
 											{t("assistant.stop")}

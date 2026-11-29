@@ -441,12 +441,12 @@ function LanguageModels({
 										focused={false}
 										badges={
 											model.id === inUse ? (
-												<Badge className="h-6 bg-gold/15 px-2.5 text-gold">
+												<Badge className="min-h-6 bg-gold/15 px-2.5 text-gold">
 													<CheckIcon aria-hidden="true" />
 													{t("settings.inUse")}
 												</Badge>
 											) : model.id === chosen ? (
-												<Badge variant="outline" className="h-6 px-2.5">
+												<Badge variant="outline" className="min-h-6 px-2.5">
 													{can.admin
 														? t("settings.chosenNotReady")
 														: t("settings.chosenAskAdmin")}
