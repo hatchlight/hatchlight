@@ -190,8 +190,10 @@ models run in the order you chose them.
 model names, the numbers, your GPU and the date; tick **Include one example
 per model** to add the pictures you picked. In the terminal,
 `hatchlight ranking --kind portrait` prints the same, and agents can ask for
-it with the `model_ranking` tool. When you leave the model to the assistant,
-it uses your favourite once you have picked enough.
+it with the `model_ranking` tool. When you name no model, the assistant,
+agents, the terminal and other apps use your favourite once you have picked
+enough. To choose one yourself, run `hatchlight prefer <model>`, for any prompt
+or with `--kind` for one kind: it comes before the ranking.
 
 ## Keep a character the same
 
@@ -286,7 +288,7 @@ A LoRA is a small file that teaches a model a style or a subject. On the
 - **Add a model**: add a whole Stable Diffusion XL or 1.5 model (a
   checkpoint), as a `.safetensors` file.
 - **Models from other apps**: already have models in ComfyUI, AUTOMATIC1111,
-  Forge or Stability Matrix? Add that app's folder (or its models folder),
+  Forge, Forge Neo, SwarmUI or Stability Matrix? Add that app's folder (or its models folder),
   or pick it when Hatchlight finds it. Its checkpoints and LoRAs show up with
   yours and are used where they are: nothing is copied, moved or deleted.
   Only SDXL and SD 1.5 checkpoints, and LoRAs for a family Hatchlight runs,

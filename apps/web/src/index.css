@@ -13,8 +13,8 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Aurora: neutral near-black, with a pink → orange → gold light kept for the
-   main action, the brand and anything that is working. Always dark: pictures
+/* Aurora: neutral near-black, with a holo gradient for the main action, the
+   brand and anything that is working. Always dark: pictures
    are judged against a dark surround. */
 :root {
 	color-scheme: dark;
@@ -27,11 +27,20 @@
 	--ink: #fafafa;
 	--soft: #c8c8cf;
 	--dim: #8b8b94;
-	--pink: #ff3d8b;
-	--orange: #ff8a3d;
-	--gold: #ffc861;
+	--pink: #e2c1f9;
+	--orange: #febd8e;
+	/* Text, badges and links; gradients take the paler pearl. */
+	--gold: #ffe08a;
+	--pearl: #fbffe4;
+	--blue: #b6d0f7;
 	--on-aurora: #1a0a10;
-	--aurora: linear-gradient(100deg, #ff3d8b, #ff8a3d 55%, #ffc861);
+	--primary-gradient:
+		radial-gradient(ellipse at top left, var(--blue), transparent 70%),
+		radial-gradient(ellipse at top right, var(--pink), transparent 70%),
+		radial-gradient(ellipse at bottom left, var(--orange), transparent 70%),
+		radial-gradient(ellipse at bottom right, var(--pink), transparent 70%),
+		var(--pearl);
+	--aurora: var(--primary-gradient);
 	--good: #34d399;
 	--warn: #fbbf24;
 	--danger: #f87171;
@@ -82,6 +91,8 @@
 	--color-pink: var(--pink);
 	--color-orange: var(--orange);
 	--color-gold: var(--gold);
+	--color-pearl: var(--pearl);
+	--color-blue: var(--blue);
 	--color-on-aurora: var(--on-aurora);
 	--color-good: var(--good);
 	--color-warn: var(--warn);
@@ -162,7 +173,7 @@ dialog::backdrop {
 /* The brand light, for the main action, highlighted words and live states. */
 .aurora {
 	background: var(--aurora);
-	background-size: 200% 100%;
+	background-size: 100% 100%;
 	color: var(--on-aurora);
 }
 
@@ -176,19 +187,25 @@ dialog::backdrop {
 /* The main action: the gradient, a soft glow, and a slide of light on hover. */
 .cta {
 	background: var(--aurora);
-	background-size: 200% 100%;
+	background-size: 100% 100%;
+	border: 1px solid rgb(255 255 255 / 0.95);
+	border-radius: 999px;
 	color: var(--on-aurora);
-	box-shadow: 0 8px 30px -10px rgb(255 61 139 / 0.6);
+	box-shadow:
+		0 0 35px rgb(101 240 232 / 0.15),
+		0 0 20px rgb(182 92 255 / 0.25),
+		inset 0 6px 9.3px -3px rgb(255 255 255 / 0.45);
 	transition:
 		transform 0.2s var(--ease-out),
-		box-shadow 0.2s,
-		background-position 0.6s var(--ease-out);
+		box-shadow 0.2s;
 }
 
 .cta:hover:not(:disabled) {
 	transform: translateY(-1px);
-	background-position: 100% 0;
-	box-shadow: 0 12px 36px -10px rgb(255 138 61 / 0.7);
+	box-shadow:
+		0 0 40px rgb(101 240 232 / 0.2),
+		0 0 28px rgb(182 92 255 / 0.32),
+		inset 0 6px 9.3px -3px rgb(255 255 255 / 0.45);
 }
 
 .cta:disabled {
@@ -203,9 +220,26 @@ dialog::backdrop {
 	inset: -10% -10% auto;
 	height: 34rem;
 	background:
-		radial-gradient(40% 50% at 20% 30%, rgb(255 61 139 / 0.16), transparent 70%),
-		radial-gradient(35% 45% at 72% 20%, rgb(255 138 61 / 0.12), transparent 70%),
-		radial-gradient(30% 40% at 50% 62%, rgb(255 200 97 / 0.07), transparent 70%);
+		radial-gradient(
+			40% 50% at 20% 30%,
+			rgb(226 193 249 / 0.16),
+			transparent 70%
+		),
+		radial-gradient(
+			35% 45% at 72% 20%,
+			rgb(254 189 142 / 0.12),
+			transparent 70%
+		),
+		radial-gradient(
+			30% 40% at 50% 62%,
+			rgb(251 255 228 / 0.07),
+			transparent 70%
+		),
+		radial-gradient(
+			30% 40% at 76% 57%,
+			rgb(182 208 247 / 0.07),
+			transparent 70%
+		);
 	filter: blur(30px);
 	animation: drift 18s ease-in-out infinite alternate;
 }
@@ -245,7 +279,7 @@ dialog::backdrop {
 .glow-card:hover,
 .glow-card[data-chosen="true"] {
 	transform: translateY(-4px);
-	box-shadow: 0 18px 40px -18px rgb(255 61 139 / 0.45);
+	box-shadow: 0 18px 40px -18px rgb(226 193 249 / 0.45);
 }
 
 .glow-card:hover::before,
@@ -324,7 +358,14 @@ dialog::backdrop {
 }
 
 .flow {
-	background: linear-gradient(90deg, #ff3d8b, #ff8a3d, #ffc861, #ff3d8b);
+	background: linear-gradient(
+		90deg,
+		var(--pink),
+		var(--orange) 25%,
+		var(--pearl) 50%,
+		var(--blue) 75%,
+		var(--pink)
+	);
 	background-size: 300% 100%;
 	animation: flow 1.6s linear infinite;
 }

@@ -1,9 +1,11 @@
 # Use it from other apps
 
 Many apps already know how to ask a server for pictures: Open WebUI,
-SillyTavern, LibreChat and countless scripts speak OpenAI's image API, and
-older tools speak the API of AUTOMATIC1111's Stable Diffusion WebUI.
-Hatchlight answers both, so these apps can make pictures with your models.
+LibreChat and countless scripts speak OpenAI's image API, and SillyTavern
+and other tools speak the API of AUTOMATIC1111's Stable Diffusion WebUI.
+That API is not only the old app's: Forge, Forge Neo and SD.Next answer it
+too. Hatchlight answers both, so these apps can make pictures with your
+models.
 
 What they make lands in your gallery like any other picture, in a session for
 each app (such as "Image API: OpenAI"), so you can see, keep or redo it.
@@ -58,16 +60,26 @@ The same goes for any app in a container, SillyTavern included.
 
 ## SillyTavern
 
+SillyTavern's OpenAI image source talks only to OpenAI, with no address to
+change. It connects through its AUTOMATIC1111 source instead, the same API
+Forge, Forge Neo and SD.Next answer, which Hatchlight answers too.
+
 1. Open **Extensions > Image Generation**.
 2. Choose **Stable Diffusion WebUI (AUTOMATIC1111)** as the source.
 3. Set the URL to the AUTOMATIC1111 address, without `/v1`, and connect.
 4. Choose a model from the list: a free one is kept as the default for every
    app. A paid one cannot be the default: see [Models](#models).
 
-The sampler, steps and CFG scale SillyTavern sends are ignored: each model
-runs with its own settings, the ones it was made for (or, for a model you
-added, the ones set in **Models**). A negative prompt is ignored too:
-Hatchlight's models take only what to make.
+The negative prompt SillyTavern sends is used by models that run with
+guidance, such as Stable Diffusion XL and 1.5. Guidance-distilled ones, such
+as SDXL Turbo, FLUX schnell and Z-Image Turbo, read none, so it is left out.
+
+The sampler, steps and CFG scale it sends are ignored unless you turn on
+**Let apps set steps and CFG** in **Settings > Use with other apps**: each
+model runs with its own settings, the ones it was made for (or, for a model
+you added, the ones set in **Models**). Turned on, they are used within what
+each model takes: see
+[What is answered, and the limits](#what-is-answered-and-the-limits).
 
 ## LibreChat
 
@@ -124,9 +136,14 @@ matches.
 When an app names no model, or one Hatchlight does not have (such as
 `dall-e-3`, which Open WebUI sends unless told otherwise), it gets the
 default: the free model last chosen through AUTOMATIC1111's options (as
-SillyTavern's model list does), or else the best free model installed for the
-job. **Settings > Use with other apps** shows which, and sets it back to the
-best free model.
+SillyTavern's model list does); or else the model you set with
+[`hatchlight prefer`](command-line.md#make-pictures-from-the-terminal) for that
+kind of prompt, or for any; or else the local model you picked most in
+comparisons; or else the best free model installed for the job. One that does
+not fit the job, such as a mask, is passed over, and so is one that cannot use
+the character named in a tag, unless it was chosen through the options or no
+other can. **Settings > Use with other apps** shows the model chosen through
+the options, if any, and sets it back to the automatic choice.
 
 The default is always free. A paid model is used only when the request names
 it: `model` in OpenAI's API, `override_settings.sd_model_checkpoint` in
@@ -134,7 +151,15 @@ AUTOMATIC1111's. Choosing a paid model through `POST /sdapi/v1/options` is
 refused, since requests that name no model never spend.
 
 Sizes such as `1792x1024` become the nearest shape the model makes, here
-16:9: models make pictures at the sizes they were trained for.
+16:9, at the size the model was trained for: the shape asked is kept, the
+number of pixels is the model's own. Most models make 1024 pixels on the
+longer side; SDXL Turbo and Stable Diffusion 1.5 (and checkpoints made from
+it) make 512, so `1024x768` comes back as 512×384 from them, and
+`1024x1024` as 512×512. Asked for more, they repeat things and lose detail
+rather than add it. The size made is told back: as `size` in OpenAI's
+answer, and as `width` and `height` in AUTOMATIC1111's `info`. Choose a
+1024 model, such as Stable Diffusion XL, FLUX or Z-Image, for larger
+pictures.
 
 AUTOMATIC1111's `<lora:name:weight>` tags in a prompt use your LoRAs when
 the name matches one in **Models > LoRAs** that fits the model.
@@ -180,8 +205,9 @@ OpenAI's API:
 
 - `POST /v1/images/generations`: `prompt`, `model`, `n` (1 to 8), `size`,
   `response_format` (`b64_json`, the default, or `url`, a link to the picture
-  on this Hatchlight), and `seed`, which OpenAI does not have. `quality` and
-  `style` are ignored.
+  on this Hatchlight), and `seed` and `negative_prompt`, which OpenAI does
+  not have. `quality` and `style` are ignored. The answer gives the size
+  made as `size`.
 - `POST /v1/images/edits`: the same, as a form with one or more `image` files
   and an optional `mask` (transparent where to change). A mask needs one
   picture and a model that redraws only part of one; otherwise the request
@@ -193,8 +219,25 @@ AUTOMATIC1111's API:
 - `POST /sdapi/v1/txt2img` and `POST /sdapi/v1/img2img` (with `init_images`,
   `mask`, `inpainting_mask_invert` and `denoising_strength`), which answer
   `images`, `parameters` and `info` with the seed used and the size made.
-  `seed: -1` is a new seed each time. `steps`, `cfg_scale` and
-  `sampler_name` are ignored, and `info` gives them as `null`.
+  `seed: -1` is a new seed each time.
+- `negative_prompt` is used by models that run with guidance (CFG above 1):
+  Stable Diffusion XL and 1.5, checkpoints and LoRAs on them, and others
+  such as Qwen-Image or Chroma. Guidance-distilled models that run with a
+  CFG of 1 (SDXL Turbo, FLUX schnell, Z-Image Turbo) read none: it is left
+  out, and `info` gives `negative_prompt` as `""`. Lightning, Turbo, Hyper
+  and LCM checkpoints you add yourself run with a CFG of 2, so they do read
+  it.
+- `steps`, `cfg_scale` and `sampler_name` are the model's own, unless you
+  turn on **Let apps set steps and CFG** in **Settings > Use with other
+  apps**. Then steps go up to twice the model's own (at least 8), and CFG up
+  to twice its own; a guidance-distilled model keeps its CFG of 1 and its
+  sampler. Samplers the engine has are used, by their AUTOMATIC1111 names:
+  Euler a, Euler, Heun, DPM2, DPM++ 2S a, DPM++ 2M and LCM. A schedule in
+  the name, as in `DPM++ 2M Karras`, is left to the model; other samplers,
+  such as the SDE ones, are ignored.
+- `info` gives `steps`, `cfg_scale` and `sampler_name` as used, or `null`
+  where the model used its own, and lists what was asked but not used in
+  `ignored`, such as `["negative_prompt"]`.
 - `GET /sdapi/v1/sd-models`, `GET` and `POST /sdapi/v1/options` (only
   `sd_model_checkpoint` is kept), `GET /sdapi/v1/loras`, `/samplers`,
   `/schedulers`, `/upscalers`, `/sd-vae`, `GET /sdapi/v1/progress` and

@@ -39,6 +39,7 @@ hatchlight upscale ast_… -o big.png
 hatchlight gallery lighthouse             # find what was made before
 hatchlight get ast_… -o lighthouse.png
 hatchlight ranking --kind portrait       # the models you picked most
+hatchlight prefer z-image-turbo --kind portrait   # use it when none is named
 hatchlight check ast_… --like ast_…      # the same character as the first picture?
 hatchlight library add character Rex -r rex.png --lora rexy:0.8
 hatchlight generate "Rex on the beach" --character Rex --style Watercolor
@@ -62,6 +63,26 @@ already is the map, and `--guide-strength` (0 to 1) how closely to follow it.
 See [Follow a guide picture](getting-started.md#follow-a-guide-picture).
 `--character` and `--style` use what you saved in
 [Characters and styles](getting-started.md#characters-and-styles).
+
+Without `-m`, `generate` uses the first of these that is installed and fits
+the job:
+
+1. the model the character or style prefers;
+2. the model you set with `hatchlight prefer` for a kind the prompt is of
+   (`portrait`, `landscape`, `text`, `product`, `illustration`, `photo` or
+   `editing`, told by its words and the pictures given), then for any prompt;
+3. the model you picked most in comparisons, once there are enough;
+4. the best free model.
+
+With a character, the model you set with `hatchlight prefer` is used if it can
+use the character, by its pictures or its LoRAs. If not, 3 and 4 choose among
+the models that follow its pictures; without any, among those that can use it
+otherwise, such as by its LoRAs. When no model can, the character is refused.
+
+With `--batch`, each prompt gets its own. `hatchlight prefer` lists what you
+set and `--clear` clears it, all or one `--kind`. Only models on your computer
+can be preferred, so a preference never spends. Agents, the assistant and
+[other apps](other-apps.md#models) follow it too.
 
 `status`, `cancel` and `retry` follow, stop and redo a job, and `open` opens
 the app, or a session in it.

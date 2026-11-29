@@ -158,23 +158,18 @@ function familyCost(i18n: I18n, family: Family): string {
 		: i18n.t("picker.paid");
 }
 
-/** Three marks, `value` of them lit. */
-function Meter(props: {
-	value: number;
-	label: string;
-	tone: "speed" | "quality";
-}) {
+/** What each value of a meter is drawn in: worst, middle and best. */
+const METER_TONES = { 1: "bg-danger", 2: "bg-warn", 3: "bg-good" } as const;
+
+/** Three marks, `value` of them lit, red to green. */
+function Meter(props: { value: 1 | 2 | 3; label: string }) {
 	return (
 		<span className="inline-flex gap-[3px]" role="img" aria-label={props.label}>
 			{[1, 2, 3].map((n) => (
 				<i
 					key={n}
 					className={`h-1.5 w-3.5 rounded-sm ${
-						n > props.value
-							? "bg-line-strong"
-							: props.tone === "speed"
-								? "bg-gold"
-								: "aurora"
+						n > props.value ? "bg-line-strong" : METER_TONES[props.value]
 					}`}
 				/>
 			))}
@@ -652,7 +647,6 @@ function Card(props: {
 						<dd>
 							<Meter
 								value={profile.speed}
-								tone="speed"
 								label={t("picker.outOf", { value: profile.speed })}
 							/>
 						</dd>
@@ -660,7 +654,6 @@ function Card(props: {
 						<dd>
 							<Meter
 								value={profile.quality}
-								tone="quality"
 								label={t("picker.outOf", { value: profile.quality })}
 							/>
 						</dd>
@@ -769,7 +762,7 @@ function Download(props: { model: LocalModelStatus; autoStart: boolean }) {
 								? "border-line text-dim"
 								: index < position
 									? "border-good/40 text-good"
-									: "border-pink text-ink shadow-[0_0_0_3px_rgb(255_61_139/0.15)]"
+									: "border-pink text-ink shadow-[0_0_0_3px_rgb(226_193_249/0.15)]"
 						}`}
 					>
 						{label}
@@ -781,7 +774,7 @@ function Download(props: { model: LocalModelStatus; autoStart: boolean }) {
 					<Progress
 						value={total ? Math.round((received / total) * 100) : 0}
 						aria-label={t("picker.stepDownload")}
-						className="*:data-[slot=progress-track]:h-2.5 *:data-[slot=progress-track]:bg-panel-2 **:data-[slot=progress-indicator]:rounded-full **:data-[slot=progress-indicator]:bg-linear-to-r **:data-[slot=progress-indicator]:from-pink **:data-[slot=progress-indicator]:via-orange **:data-[slot=progress-indicator]:to-gold"
+						className="*:data-[slot=progress-track]:h-2.5 *:data-[slot=progress-track]:bg-panel-2 **:data-[slot=progress-indicator]:rounded-full **:data-[slot=progress-indicator]:bg-linear-to-r **:data-[slot=progress-indicator]:from-pink **:data-[slot=progress-indicator]:via-orange **:data-[slot=progress-indicator]:to-pearl"
 					/>
 					<p
 						className="flex flex-wrap justify-between gap-2 font-mono text-xs text-dim tabular-nums"

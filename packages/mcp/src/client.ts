@@ -7,6 +7,7 @@ import type {
 	GalleryItem,
 	LibraryEntry,
 	LocalModelEvent,
+	LoraInfo,
 	ModelSpec,
 	ProviderStatus,
 	Ranking,
@@ -117,6 +118,9 @@ export class HatchlightClient implements Reel {
 
 	/** The person's characters and styles. */
 	library = () => this.request<LibraryEntry[]>("/api/library");
+
+	/** The LoRAs installed. */
+	loras = () => this.request<LoraInfo[]>("/api/loras");
 
 	/** The person's choices, such as hiding model names until a pick. */
 	settings = () => this.request<Settings>("/api/settings");

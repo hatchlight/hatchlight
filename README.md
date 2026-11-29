@@ -30,8 +30,9 @@ own keys. Open source, no account, no telemetry.
   result shows its time and cost.
 - **Learn which model you prefer.** Pick the best result of a comparison,
   blind if you like, and Hatchlight ranks the models by your picks, with the
-  median time and cost on your computer. Share the ranking as an image or
-  Markdown.
+  median time and cost on your computer. Your favourite, or the model you set
+  with `hatchlight prefer`, is used when you name none. Share the ranking as
+  an image or Markdown.
 - **Saved characters and styles.** Keep a character's pictures, LoRAs and
   words, or a style, and use them by name in the app, the chat, the terminal
   and other apps.
@@ -82,7 +83,7 @@ reference in new scenes.
 **Your own styles.** Load LoRAs and your own SDXL or SD 1.5 checkpoints, or
 train an SDXL LoRA from your pictures: Hatchlight writes the captions, shows
 sample pictures while it learns, and lets you keep an earlier step. Already
-have models in ComfyUI, AUTOMATIC1111, Forge or Stability Matrix? Point
+have models in ComfyUI, AUTOMATIC1111, Forge, Forge Neo, SwarmUI or Stability Matrix? Point
 Hatchlight at that folder and it uses them where they are, without copying.
 From Hugging Face, `hatchlight install hf:owner/repo` (or a
 `hatchlight://hf/owner/repo` link) adds a catalog model, an SDXL or SD 1.5
@@ -199,7 +200,8 @@ tool score how much a picture shows the same character as earlier ones, and
 say what differs.
 
 Other apps can use your models too: Hatchlight answers OpenAI's image API
-and AUTOMATIC1111's, so Open WebUI, SillyTavern, LibreChat and scripts make
+and AUTOMATIC1111's, so Open WebUI, LibreChat and scripts (OpenAI) and
+SillyTavern (AUTOMATIC1111, the API Forge and SD.Next answer too) make
 pictures with it. See [Use it from other apps](docs/other-apps.md).
 
 ## Your data

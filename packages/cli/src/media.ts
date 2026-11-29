@@ -21,12 +21,13 @@ import {
 } from "@hatchlight/core/types";
 import {
 	ASSET_ID,
-	bestLocalModel,
+	defaultModelFor,
 	done,
 	estimate,
 	ID,
 	isLocal,
 	money,
+	type Reel,
 	usableModels,
 } from "@hatchlight/tools";
 import type { Api } from "./api";
@@ -282,6 +283,27 @@ function guideOf(values: Values): GenerateInput["guide"] {
 		kind: (kind as GuideKind | undefined) ?? "outlines",
 		ready: values["guide-map"] === true,
 		...(strength != null && { strength }),
+	};
+}
+
+/**
+ * What decides a default model, each part read once, even when that fails:
+ * every prompt of a command is decided from the same data.
+ */
+function readOnce(
+	api: Api,
+): Required<Pick<Reel, "settings" | "ranking" | "loras">> {
+	const reads = new Map<string, Promise<unknown>>();
+	const once = <T>(key: string, read: () => Promise<T>): Promise<T> => {
+		const known = reads.get(key) ?? read();
+		reads.set(key, known);
+		return known as Promise<T>;
+	};
+	return {
+		settings: () => once("settings", () => api.settings()),
+		loras: () => once("loras", () => api.loras()),
+		ranking: (query) =>
+			once(`ranking ${JSON.stringify(query)}`, () => api.ranking(query)),
 	};
 }
 
@@ -553,7 +575,9 @@ ${COMMON_HELP}`,
        hatchlight generate --batch <file> [options]
 
 Makes pictures or videos, waits for them, and prints their ids. Without
---model, the best free local model that fits is used.
+--model, a free local model that fits is used: the one you prefer (see
+\`hatchlight prefer\`), else the one you picked most in comparisons, else the
+best.
 
   --batch <file>    One prompt per line, made one after another with the
                     same options; "-" reads them from standard input. Empty
@@ -629,7 +653,7 @@ ${COMMON_HELP}`,
 
 			const allowPaid = values["allow-paid"] === true;
 			const models = await usableModels(context.api, allowPaid);
-			let ids = (values.model as string[] | undefined) ?? [];
+			const ids = (values.model as string[] | undefined) ?? [];
 			// The model the character or style prefers, when it can be used.
 			const kept =
 				ids.length === 0 &&
@@ -637,13 +661,21 @@ ${COMMON_HELP}`,
 					references: given.length,
 					guide,
 				});
-			if (kept) ids = [kept.id];
-			if (ids.length === 0) {
-				// A character's pictures are followed by models that take them.
-				const fit =
-					(character?.pictureIds.length
-						? bestLocalModel(models, given.length + 1, guide)
-						: undefined) ?? bestLocalModel(models, given.length, guide);
+			const preferences = readOnce(context.api);
+			/** The models each prompt is made with. */
+			const modelIds: string[][] = [];
+			// All decided before anything is made: none is left without one.
+			for (const prompt of prompts) {
+				if (kept || ids.length > 0) {
+					modelIds.push(kept ? [kept.id] : ids);
+					continue;
+				}
+				const fit = await defaultModelFor(preferences, models, {
+					prompt,
+					references: given,
+					guide,
+					character,
+				});
 				if (!fit) {
 					throw new UsageError(
 						guide
@@ -653,7 +685,7 @@ ${COMMON_HELP}`,
 								: "No local model is installed. See `hatchlight catalog`, then `hatchlight install <id>`.",
 					);
 				}
-				ids = [fit.id];
+				modelIds.push([fit.id]);
 			}
 			const unknown = ids.filter((id) => !models.some((m) => m.id === id));
 			if (unknown.length > 0) {
@@ -667,7 +699,6 @@ ${COMMON_HELP}`,
 				);
 			}
 			const input = {
-				modelIds: ids,
 				references: given,
 				sessionId,
 				aspectRatio: values.ratio as string | undefined,
@@ -681,7 +712,11 @@ ${COMMON_HELP}`,
 			};
 			if (values.batch == null) {
 				return make(
-					{ ...input, prompt: prompts[0] as string },
+					{
+						...input,
+						prompt: prompts[0] as string,
+						modelIds: modelIds[0] as string[],
+					},
 					models,
 					values,
 					context,
@@ -700,7 +735,12 @@ ${COMMON_HELP}`,
 				if (!values.json) {
 					context.io.err(`[${i + 1}/${prompts.length}] ${prompt}`);
 				}
-				const code = await make({ ...input, prompt }, models, values, context);
+				const code = await make(
+					{ ...input, prompt, modelIds: modelIds[i] as string[] },
+					models,
+					values,
+					context,
+				);
 				if (code === EXIT.interrupted) return code;
 				worst = Math.max(worst, code);
 			}

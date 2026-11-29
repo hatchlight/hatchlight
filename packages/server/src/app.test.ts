@@ -29,6 +29,7 @@ import {
 	DataDirInUseError,
 	databaseFile,
 	FakeChatModel,
+	localReel,
 	lockDataDir,
 	type Runtime,
 	type RuntimeOptions,
@@ -908,7 +909,7 @@ test("a local model is listed, installed, and deleted", async () => {
 });
 
 test("a LoRA is added from a file, listed, and deleted", async () => {
-	const { call } = await setup();
+	const { call, runtime } = await setup();
 	const add = (name: string, body: Uint8Array) =>
 		call(`/api/loras?${new URLSearchParams({ name })}`, {
 			method: "POST",
@@ -928,6 +929,11 @@ test("a LoRA is added from a file, listed, and deleted", async () => {
 	});
 	expect(await (await call("/api/loras")).json()).toMatchObject([
 		{ id: "porcelain" },
+	]);
+	// As the assistant in the app sees them.
+	const reel = localReel(runtime.service, { userId: "local" });
+	expect(await reel.loras?.()).toMatchObject([
+		{ id: "porcelain", base: "sdxl" },
 	]);
 
 	const wrongName = await add("porcelain.ckpt", file);
@@ -1713,4 +1719,76 @@ test("switching writers waits for the one in use, which lets go before the next 
 		"second starts",
 		"second ends",
 	]);
+});
+
+test("only local image models can be preferred, one kind at a time", async () => {
+	const like = (id: string, more: Partial<LocalModelSpec>) => ({
+		...LOCAL_MODEL,
+		id,
+		name: id,
+		demos: [],
+		variants: LOCAL_MODEL.variants.map((v) => ({
+			...v,
+			files: v.files.map((f) => ({ ...f, name: `${id}.safetensors` })),
+		})),
+		...more,
+	});
+	const { post, call, runtime } = await setup({
+		localModels: [
+			LOCAL_MODEL,
+			like("other", {}),
+			like("upscaler", { defaults: { ...LOCAL_MODEL.defaults, upscale: 4 } }),
+			like("video", { media: "video", tasks: ["text-to-video"] }),
+		],
+	});
+	for (const id of ["tiny", "upscaler", "video"]) {
+		await runtime.models.install(id);
+		await runtime.models.idle();
+	}
+	const put = (preferredModels: unknown) =>
+		post("/api/settings", { preferredModels }, "PUT");
+	const kept = async () =>
+		(
+			(await (await call("/api/settings")).json()) as {
+				preferredModels: unknown;
+			}
+		).preferredModels;
+	expect(await kept()).toEqual({});
+	expect(
+		(await put({ any: "local/tiny", portrait: "local/tiny" })).status,
+	).toBe(200);
+	for (const refused of [
+		{ photo: "fake/alpha" },
+		{ photo: "local/upscaler" },
+		{ photo: "local/video" },
+		// In the catalog, not installed.
+		{ photo: "local/other" },
+		{ photo: "tiny" },
+		{ photo: 4 },
+		{ photo: "" },
+		{ cats: "local/tiny" },
+		// Nothing of a change refused in part is kept.
+		{ text: "local/tiny", photo: "fake/alpha" },
+		["local/tiny"],
+		"local/tiny",
+		null,
+	]) {
+		expect((await put(refused)).status).toBe(400);
+	}
+	expect(
+		(
+			await call("/api/settings", {
+				method: "PUT",
+				headers: { "content-type": "application/json" },
+				body: '{"preferredModels":{"__proto__":"local/tiny"}}',
+			})
+		).status,
+	).toBe(400);
+	expect(await kept()).toEqual({ any: "local/tiny", portrait: "local/tiny" });
+	await Promise.all([
+		put({ any: null }),
+		put({ text: "local/tiny" }),
+		post("/api/settings", { blindPicks: true }, "PUT"),
+	]);
+	expect(await kept()).toEqual({ portrait: "local/tiny", text: "local/tiny" });
 });
