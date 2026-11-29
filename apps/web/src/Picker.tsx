@@ -769,7 +769,7 @@ function Download(props: { model: LocalModelStatus; autoStart: boolean }) {
 								? "border-line text-dim"
 								: index < position
 									? "border-good/40 text-good"
-									: "border-pink text-ink shadow-[0_0_0_3px_rgb(255_61_139/0.15)]"
+									: "border-pink text-ink shadow-[0_0_0_3px_rgb(226_193_249/0.15)]"
 						}`}
 					>
 						{label}
