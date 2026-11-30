@@ -8,6 +8,7 @@ import {
 	Library as LibraryIcon,
 	MessageSquare,
 	MoreHorizontal,
+	Plus,
 	Settings as SettingsIcon,
 	Trash2,
 	Trophy,
@@ -283,19 +284,14 @@ function AppSidebar({ route, demo }: { route: Route; demo: boolean }) {
 						/>
 					</a>
 					<SidebarMenu>
-						<SidebarMenuItem className="mb-2">
+						<SidebarMenuItem>
 							<SidebarMenuButton
 								tooltip={t("nav.newSession")}
 								onClick={close}
 								render={<a href={href.newChat} />}
-								className="cta h-11 justify-center rounded-xl font-semibold text-on-aurora hover:text-on-aurora active:text-on-aurora data-active:text-on-aurora group-data-[collapsible=icon]:size-10!"
+								className="h-10 rounded-lg"
 							>
-								<img
-									src="/star-ai-icon.svg"
-									alt=""
-									aria-hidden="true"
-									className="size-[18px] shrink-0"
-								/>
+								<Plus />
 								<span>{t("nav.newSession")}</span>
 							</SidebarMenuButton>
 						</SidebarMenuItem>
@@ -517,9 +513,9 @@ function SessionHeader({
 		);
 
 	return (
-		<header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-3 border-b border-[#1a1a1e] px-4 py-3 md:h-[4.75rem] md:flex-nowrap md:px-8 md:py-0">
+		<header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-3 border-b border-[#1a1a1e] px-4 py-3 md:h-14 md:flex-nowrap md:px-4 md:py-0">
 			<SidebarTrigger className="size-11 rounded-xl border border-line bg-panel md:size-9 md:border-0 md:bg-transparent" />
-			<h1 className="min-w-0 flex-1 truncate font-display text-[22px] font-bold tracking-[-0.02em] md:text-[26px]">
+			<h1 className="min-w-0 flex-1 truncate text-[15px] font-medium">
 				{title ?? t("nav.newSession")}
 			</h1>
 			{!demo && (

@@ -262,6 +262,20 @@ try {
 				await page.locator("main article img").first().click();
 				await page.waitForTimeout(400);
 				await check("session, picture chosen");
+				// Below the column's width the picture is in a sheet: leave it.
+				if (width < 1200) await page.keyboard.press("Escape");
+				await page.waitForTimeout(400);
+				for (const part of ["models", "format", "more"]) {
+					const chip = page.locator(`button[id$="-${part}"]`);
+					await chip.click();
+					await page.waitForTimeout(400);
+					await check(`session, ${part}`);
+					// A sheet, or the panel above the prompt, closes the same way.
+					await page.keyboard.press("Escape");
+					if ((await chip.getAttribute("aria-expanded")) === "true")
+						await chip.click();
+					await page.waitForTimeout(400);
+				}
 				await open("#/gallery", "main li img");
 				await page.locator("main li button:has(img)").first().click();
 				await page.locator("[role=dialog], dialog[open]").first().waitFor();

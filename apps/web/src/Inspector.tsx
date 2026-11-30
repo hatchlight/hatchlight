@@ -112,7 +112,7 @@ export function Inspector({
 						{t("common.useAsReference")}
 					</Button>
 				)}
-				<div className="grid grid-cols-2 gap-2">
+				<div className="flex flex-col gap-2">
 					{upscale && !video && (
 						<Button
 							variant="outline"
@@ -131,7 +131,10 @@ export function Inspector({
 						{t("inspector.openLarge")}
 					</Button>
 				</div>
-				<SaveToLibrary item={item} className="[&>button]:min-h-[42px]" />
+				<SaveToLibrary
+					item={item}
+					className="grid-cols-1 [&>button]:min-h-[42px]"
+				/>
 				{talkHref && (
 					<Button
 						variant="ghost"
