@@ -265,6 +265,14 @@ function framedHeaders(ancestors: string[]): Record<string, string> {
 const peerOf = (c: Context): string | null =>
 	(c.env as { peer?: string } | undefined)?.peer ?? null;
 
+/** Whether connecting an agent was asked to add only. */
+function addsOnly(value: unknown): boolean {
+	if (value != null && typeof value !== "boolean") {
+		throw new ValidationError("onlyNew must be true or false");
+	}
+	return value === true;
+}
+
 /** What an agent may spend, as it was sent; refused unless it is whole. */
 function agentPolicy(allowPaid: unknown, limit: unknown): AgentPolicy {
 	if (
@@ -796,7 +804,9 @@ export function createApp(options: AppOptions): Hono {
 	if (agents) {
 		app.get("/api/agents", async (c) =>
 			// Nothing of the server's own computer is looked into.
-			c.json(server ? NO_AGENTS : await agents.status()),
+			c.json(
+				server ? NO_AGENTS : { ...(await agents.status()), onlyNew: true },
+			),
 		);
 		app.put("/api/agents/claude-desktop", async (c) => {
 			// It writes settings on the machine that runs the server.
@@ -804,9 +814,11 @@ export function createApp(options: AppOptions): Hono {
 			const body = (await c.req.json().catch(() => null)) as {
 				allowPaid?: unknown;
 				spendLimitUsd?: unknown;
+				onlyNew?: unknown;
 			} | null;
 			await agents.connectClaudeDesktop(
 				agentPolicy(body?.allowPaid, body?.spendLimitUsd ?? null),
+				...(addsOnly(body?.onlyNew) ? [true] : []),
 			);
 			return c.body(null, 204);
 		});
@@ -823,6 +835,7 @@ export function createApp(options: AppOptions): Hono {
 				allowPaid?: unknown;
 				spendLimitUsd?: unknown;
 				replace?: unknown;
+				onlyNew?: unknown;
 			} | null;
 			const policy = agentPolicy(
 				body?.allowPaid,
@@ -834,7 +847,12 @@ export function createApp(options: AppOptions): Hono {
 			if (replace !== undefined && typeof replace !== "string") {
 				throw new ValidationError("replace must be text");
 			}
-			await agents.connect(agent, policy, replace);
+			await agents.connect(
+				agent,
+				policy,
+				replace,
+				...(addsOnly(body?.onlyNew) ? [true] : []),
+			);
 			return c.body(null, 204);
 		});
 		app.delete("/api/agents/:agent", async (c) => {

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
 	type ChatModel,
 	FakeProvider,
+	type Gpu,
 	type Judge,
 	type LocalEngineSpec,
 	type LocalModelSpec,
@@ -11,8 +12,9 @@ import {
 	writeServerInfo,
 } from "@hatchlight/core";
 import { zip } from "@hatchlight/core/testing";
-import { createApp, createRuntime } from "@hatchlight/server";
+import { type Agents, createApp, createRuntime } from "@hatchlight/server";
 import { Api } from "./api";
+import { SeveralLinesError } from "./command";
 import { COMMANDS, parse } from "./commands";
 
 /** What a test sets up, and takes down after it. */
@@ -30,6 +32,23 @@ const ENGINES: LocalEngineSpec[] = [
 		homepage: "https://engine.example",
 		license: "MIT",
 		builds: [
+			{
+				id: "run-cuda",
+				engine: "run",
+				version: "1",
+				backend: "cuda",
+				os: "linux",
+				arch: "x64",
+				executable: "run",
+				files: [
+					{
+						name: "run.zip",
+						url: "https://models.example/run.zip",
+						size: ENGINE.byteLength,
+						sha256: hash(ENGINE),
+					},
+				],
+			},
 			{
 				id: "run-cpu",
 				engine: "run",
@@ -95,6 +114,12 @@ export interface TerminalOptions {
 	typed?: string[];
 	/** Called as each question is asked, before it is answered. */
 	onPrompt?: (prompt: string) => void | Promise<void>;
+	/** Called as each thing that is not shown is asked for. */
+	onSecret?: (prompt: string) => void;
+	/** Whether input never goes quiet before this question. */
+	held?: (asked: number) => boolean;
+	/** How long a look at what goes on may take. */
+	lookMs?: number;
 	/** How long stopping what is being made may take. */
 	stopMs?: number;
 	/** Chance, where the command uses it. */
@@ -105,6 +130,12 @@ export interface TerminalOptions {
 	fakes?: string[];
 	/** The catalog, in place of the one tiny model. */
 	localModels?: LocalModelSpec[];
+	/** What connects agents, all fakes; unset, nothing does. */
+	agents?: Agents;
+	/** Where other apps' folders are looked for; unset, nowhere. */
+	folderPlaces?: (dir: string) => string[];
+	/** The graphics card, in place of none. */
+	gpu?: Gpu;
 	/** Answers for addresses the fake downloads do not know, such as Hugging Face's. */
 	fetch?: (url: string, init?: RequestInit) => Promise<Response | null>;
 }
@@ -123,8 +154,10 @@ export async function terminal(options: TerminalOptions = {}) {
 			arch: "x64",
 			wsl: false,
 			memoryBytes: 8e9,
-			gpus: [],
+			gpus: options.gpu ? [options.gpu] : [],
 		}),
+		// Never this computer's own.
+		modelFolderPlaces: async () => options.folderPlaces?.(dir) ?? [],
 		// The test engine is not a real program.
 		checkEngine: async () => null,
 		fetch: async (url: string, init?: RequestInit) =>
@@ -134,7 +167,7 @@ export async function terminal(options: TerminalOptions = {}) {
 		...(options.judge && { judge: options.judge }),
 	});
 	await runtime.start();
-	const app = createApp(runtime);
+	const app = createApp({ ...runtime, agents: options.agents });
 	const url = "http://127.0.0.1:4096";
 	const api = new Api(url, (target, init) =>
 		Promise.resolve(app.fetch(new Request(target, init))),
@@ -174,6 +207,7 @@ export async function terminal(options: TerminalOptions = {}) {
 			startedServer: options.startedServer ?? false,
 			pollMs: 5,
 			...(options.stopMs && { stopMs: options.stopMs }),
+			...(options.lookMs && { lookMs: options.lookMs }),
 			...(options.random && { random: options.random }),
 			io: {
 				out: (line) => out.push(line),
@@ -191,9 +225,16 @@ export async function terminal(options: TerminalOptions = {}) {
 				interactive: options.typed != null,
 				discardTyped: async () => {
 					ahead.length = 0;
+					return !options.held?.(prompts.length);
 				},
 				readLine: answer,
-				readSecret: answer,
+				readSecret: (prompt) => {
+					options.onSecret?.(prompt);
+					return answer(prompt).then((line) => {
+						if (line?.trim().includes("\n")) throw new SeveralLinesError();
+						return line;
+					});
+				},
 				readAll: async () => options.piped ?? "",
 			},
 		});

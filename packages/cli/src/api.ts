@@ -11,12 +11,14 @@ import type {
 	LocalModelsView,
 	LoraInfo,
 	ModelFolder,
+	ModelFolderSuggestion,
 	Settings,
 	SettingsChange,
 	TrainerStatus,
 	TrainingView,
 } from "@hatchlight/core/types";
 import { HatchlightClient } from "@hatchlight/mcp";
+import type { AgentId, AgentPolicy, AgentsStatus } from "@hatchlight/server";
 
 /** A picture to train on, by id, and the words that describe it. */
 export interface TrainingPicture {
@@ -108,6 +110,19 @@ export class Api extends HatchlightClient {
 			file: file.file,
 		});
 
+	/** How Hatchlight runs: for one person, or as a server or a demo. */
+	serverMode = async () =>
+		(await this.request<{ mode: string }>("/api/server")).mode;
+
+	agents = () => this.request<AgentsStatus>("/api/agents");
+	/** Adds only: changing what is there is for the app. */
+	connectAgent = (
+		id: AgentId | "claude-desktop",
+		choice: AgentPolicy & { onlyNew: true },
+	) => this.send("PUT", `/api/agents/${id}`, choice);
+
+	modelFolderSuggestions = () =>
+		this.request<ModelFolderSuggestion[]>("/api/model-folders/suggestions");
 	modelFolders = () => this.request<ModelFolder[]>("/api/model-folders");
 	addModelFolder = (path: string) =>
 		this.send<ModelFolder>("POST", "/api/model-folders", { path });

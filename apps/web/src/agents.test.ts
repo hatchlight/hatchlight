@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { byHand, policyChoice, shellWord, snippets } from "./agents";
+import { byHand, shellWord } from "@hatchlight/core/agents";
+import { policyChoice, snippets } from "./agents";
 import type { AgentStatus } from "./api";
 
 const FREE = { allowPaid: false, spendLimitUsd: null };

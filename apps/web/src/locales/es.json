@@ -238,6 +238,7 @@
 	"desktop.retry": "Intentar de nuevo",
 	"desktop.retryHint": "Si hay otra ventana de Hatchlight abierta, ciérrala y vuelve a intentarlo.",
 	"desktop.starting": "Abriendo Hatchlight…",
+	"errors.agentAlreadyThere": "{agent} ya tiene un servidor llamado hatchlight, o uno con su nombre anterior, así que no se cambió nada.",
 	"errors.agentChangeByHand": "{agent} ya tiene un servidor llamado hatchlight. Quítalo primero en {agent}; Hatchlight no cambió nada.",
 	"errors.agentConfigUnreadable": "No se puede leer el archivo de ajustes de {agent} ({path}), así que Hatchlight lo dejó tal como está. Corrígelo o elimínalo y vuelve a intentarlo.",
 	"errors.agentEntryChanged": "El servidor llamado hatchlight en {agent} cambió desde que se te preguntó, así que no se reemplazó nada. Vuelve a mirar.",

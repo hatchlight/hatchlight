@@ -40,6 +40,7 @@ import {
 import { DevelopedImage, LatentFrame } from "./Develop";
 import { duration, usd } from "./format";
 import { useTour } from "./GuidedTour";
+import { eggOf, leavesEgg } from "./hatching";
 import { Inspector } from "./Inspector";
 import { type I18n, useI18n } from "./i18n";
 import { Lightbox, type LightboxItem } from "./Lightbox";
@@ -231,10 +232,15 @@ export function JobCard(props: {
 	const pending = job.status === "queued" || job.status === "running";
 	// Pictures that finish while watched develop; ones already done just appear.
 	const watched = useRef(pending);
+	if (pending) watched.current = true;
+	// The egg it hatches from.
+	const egg = eggOf(job);
 	// Once the model has shown the picture forming, the final one continues
 	// from there rather than starting over from noise.
 	const shown = useRef(false);
 	if (progress?.preview) shown.current = true;
+	else if (job.status === "queued") shown.current = false;
+	const stopped = watched.current && leavesEgg(egg, job);
 	const [width, height] = (
 		job.params.aspectRatio ?? (model?.media === "video" ? "16:9" : "1:1")
 	)
@@ -264,17 +270,31 @@ export function JobCard(props: {
 			className="rise-in flex min-w-0 flex-col gap-2"
 			style={{ "--i": props.index } as CSSProperties}
 		>
+			{egg && (pending || stopped) && (
+				<LatentFrame
+					// A new egg is drawn from the start, without the last one's picture.
+					key={egg.attempt}
+					ratio={ratio}
+					fraction={fraction}
+					preview={
+						progress?.preview
+							? previewUrl(job.id, progress.preview, egg.attempt)
+							: undefined
+					}
+					resumeUrl={previewUrl(job.id, 0, egg.attempt)}
+					egg={egg}
+					state={
+						stopped
+							? "stopped"
+							: job.status === "queued"
+								? "waiting"
+								: "running"
+					}
+					seed={props.index}
+				/>
+			)}
 			{pending && (
 				<>
-					<LatentFrame
-						ratio={ratio}
-						fraction={fraction}
-						preview={
-							progress?.preview
-								? previewUrl(job.id, progress.preview)
-								: undefined
-						}
-					/>
 					{/* Below the picture, so nothing covers it while it forms. */}
 					{/* Name and Cancel, then what is happening, then the bar: a
 					    narrow card still shows each in full. */}
@@ -433,8 +453,12 @@ export function JobCard(props: {
 										<DevelopedImage
 											src={assetUrl(asset.id)}
 											alt={`${name}: ${props.prompt}`}
-											fresh={watched.current}
-											from={shown.current ? 0.85 : 0}
+											// Those of a job being tried again were there before.
+											fresh={watched.current && !pending}
+											from={shown.current || egg?.picture ? 0.85 : 0}
+											egg={egg}
+											seed={props.index}
+											first={position === 0}
 											ratio={ratio}
 											className="w-full rounded-2xl"
 										/>

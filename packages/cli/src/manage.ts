@@ -10,6 +10,8 @@ import type {
 	Fit,
 	LocalModelEvent,
 	LocalModelStatus,
+	LocalModelsView,
+	LocalVariantStatus,
 	ModelFolder,
 	ModelFolderApp,
 } from "@hatchlight/core/types";
@@ -22,7 +24,9 @@ import {
 	EXIT,
 	type Io,
 	json,
+	MAX_LOOKS,
 	pause,
+	soon,
 	table,
 	UsageError,
 	type Values,
@@ -56,7 +60,7 @@ function commercial(use: CommercialUse): string {
 }
 
 /** A catalog id from what a person may type: "sdxl-turbo" or "local/sdxl-turbo". */
-const APPS: Record<ModelFolderApp, string> = {
+export const APPS: Record<ModelFolderApp, string> = {
 	comfyui: "ComfyUI",
 	a1111: "AUTOMATIC1111, Forge or Forge Neo",
 	swarmui: "SwarmUI",
@@ -64,7 +68,7 @@ const APPS: Record<ModelFolderApp, string> = {
 };
 
 /** ", 3 files skipped" for files a linked folder has that are not used. */
-function skippedText(folder: ModelFolder): string {
+export function skippedText(folder: ModelFolder): string {
 	const { unknown, unreadable, tooLarge } = folder.skipped;
 	const skipped = unknown + unreadable + tooLarge;
 	return skipped > 0
@@ -76,7 +80,7 @@ function skippedText(folder: ModelFolder): string {
 const FOLDER_ID = /^[0-9a-f]{8}$/;
 
 /** A folder as typed: a full path (`C:\\…` too) stays as it is. */
-function fullPath(cwd: string, path: string): string {
+export function fullPath(cwd: string, path: string): string {
 	return isAbsolute(path) || /^[a-z]:[\\/]/i.test(path)
 		? path
 		: resolve(cwd, path);
@@ -97,7 +101,7 @@ function folderRow(folder: ModelFolder): string[] {
 const catalogId = (value: string) => value.replace(/^local\//, "");
 
 /** The variant an install picks, or the one installed. */
-const variantOf = (model: LocalModelStatus) =>
+export const variantOf = (model: LocalModelStatus) =>
 	model.variants.find((v) => v.id === model.variant);
 
 function stateText(model: LocalModelStatus): string {
@@ -111,7 +115,10 @@ function stateText(model: LocalModelStatus): string {
 	return model.state;
 }
 
-async function findModel(api: Api, given: string): Promise<LocalModelStatus> {
+export async function findModel(
+	api: Api,
+	given: string,
+): Promise<LocalModelStatus> {
 	const view = await api.localModels();
 	const id = catalogId(given);
 	const model = view.models.find((m) => m.id === id);
@@ -123,13 +130,26 @@ async function findModel(api: Api, given: string): Promise<LocalModelStatus> {
 	return model;
 }
 
-/** Waits for a model's install to end, showing how it goes. */
-async function followInstall(
+/** What installing a model takes and allows, before it is downloaded. */
+export const installText = (
 	model: LocalModelStatus,
-	{ api, io, startedServer, pollMs = 500 }: Context,
+	variant: LocalVariantStatus,
+	size: number,
+) =>
+	`${model.name}, ${variant.label}: about ${bytes(size)} to download. ${FIT_SENTENCES[variant.fit]} License ${model.license}: ${commercial(model.commercial)}.`;
+
+/** Waits for a model's install to end, showing how it goes. */
+export async function followInstall(
+	model: LocalModelStatus,
+	{ api, io, startedServer, pollMs = 500, lookMs }: Context,
+	/** A command to show, completed. */
+	hint = (command: string) => command,
 ): Promise<number> {
+	const again = hint(`hatchlight install ${model.id}`);
+	const cancel = hint(`hatchlight install --cancel ${model.id}`);
 	const listening = new AbortController();
 	let latest = "";
+	let failed = 0;
 	void (async () => {
 		try {
 			for await (const event of api.events(listening.signal)) {
@@ -152,28 +172,53 @@ async function followInstall(
 			if (io.signal.aborted) {
 				io.status(null);
 				if (startedServer) {
-					await api.cancelInstall(model.id).catch(() => {});
+					await soon(api.cancelInstall(model.id), lookMs);
 					io.err(
-						`Stopped. What was downloaded is kept: \`hatchlight install ${model.id}\` goes on from there.`,
+						`Stopped. What was downloaded is kept: \`${again}\` goes on from there.`,
 					);
 				} else {
 					io.err(
-						`Stopped waiting; the download goes on in Hatchlight. Stop it with: hatchlight install --cancel ${model.id}`,
+						`Stopped waiting; the download goes on in Hatchlight. Stop it with: ${cancel}`,
 					);
 				}
 				return EXIT.interrupted;
 			}
-			const now = (await api.localModels()).models.find(
-				(m) => m.id === model.id,
-			);
-			if (!now) throw new Error(`${model.id} left the catalog`);
-			if (now.state === "installed") {
+			const view = await soon(api.localModels(), lookMs, io.signal);
+			const now = view?.models.find((m) => m.id === model.id);
+			// Looking can fail in passing: the install goes on all the same.
+			if (!now) {
+				if (io.signal.aborted) continue;
+				failed++;
+				if (failed === 1) {
+					io.err(`Could not see how ${model.name} goes: trying again.`);
+				}
+				if (failed < MAX_LOOKS) continue;
+				io.status(null);
+				if (startedServer) {
+					const stopped = await soon(
+						api.cancelInstall(model.id).then(() => true),
+						lookMs,
+					);
+					io.err(
+						`Lost touch with Hatchlight, so the download ${stopped ? "was stopped" : "ends with this command"}. What was downloaded is kept: \`${again}\` goes on from there.`,
+					);
+				} else {
+					io.err(
+						`Lost touch with Hatchlight: the download may still be going on there. Stop it with: ${cancel}`,
+					);
+				}
+				return EXIT.failed;
+			}
+			failed = 0;
+			if (now.state === "installed" && now.ready) {
 				io.status(null);
 				return EXIT.ok;
 			}
-			if (now.state === "available") {
+			if (now.state === "available" || now.state === "installed") {
 				io.status(null);
-				io.err(`${model.name} was not installed: ${now.error ?? "stopped"}`);
+				io.err(
+					`${model.name} was not installed: ${now.error ?? (now.installed ? "its engine is missing" : "stopped")}`,
+				);
 				return EXIT.failed;
 			}
 		}
@@ -343,6 +388,59 @@ async function keyFrom(io: Io, provider: string): Promise<string> {
 	const trimmed = key?.trim();
 	if (!trimmed) throw new UsageError("No key was given.");
 	return trimmed;
+}
+
+/** This computer, in rows: the system, graphics cards and disk. */
+export function computerRows({ hardware, disk }: LocalModelsView): string[][] {
+	const os = {
+		linux: "Linux",
+		darwin: "macOS",
+		win32: "Windows",
+		other: "Another system",
+	}[hardware.os];
+	return [
+		[
+			"System",
+			`${os} ${hardware.arch}${hardware.wsl ? " (WSL)" : ""}, ${bytes(hardware.memoryBytes)} memory`,
+		],
+		...hardware.gpus.map((gpu) => [
+			"GPU",
+			`${gpu.name}, ${gpu.freeBytes != null ? `${bytes(gpu.freeBytes)} free of ${bytes(gpu.memoryBytes)}` : bytes(gpu.memoryBytes)}${gpu.driver ? `, driver ${gpu.driver}` : ""}`,
+		]),
+		[
+			"Models",
+			`${disk.path}: ${bytes(disk.usedBytes)} used, ${bytes(disk.freeBytes)} free`,
+		],
+	];
+}
+
+/** What about this computer keeps models from running well. */
+export function computerProblems({
+	hardware,
+	disk,
+}: LocalModelsView): string[] {
+	return [
+		...(hardware.gpus.length === 0
+			? [
+					"No graphics card was found: local models run on the CPU, very slowly.",
+				]
+			: []),
+		...(disk.freeBytes < 10e9
+			? [
+					`Only ${bytes(disk.freeBytes)} free where models are kept; models take 2 to 30 GB each.`,
+				]
+			: []),
+	];
+}
+
+/** Models whose engine is missing, as a problem. */
+export function brokenModels({ models }: LocalModelsView): string[] {
+	const broken = models.filter((m) => m.state === "installed" && !m.ready);
+	return broken.length > 0
+		? [
+				`Installed without their engine: ${broken.map((m) => m.id).join(", ")}. Install them again.`,
+			]
+		: [];
 }
 
 export const MANAGE_COMMANDS: Record<string, Command> = {
@@ -526,9 +624,7 @@ ${COMMON_HELP}`,
 						.filter((f) => !f.present)
 						.reduce((s, f) => s + f.size, 0)
 				: model.size - model.receivedBytes;
-			io.err(
-				`Installing ${model.name}, ${variant.label}: about ${bytes(size)} to download. ${FIT_SENTENCES[variant.fit]} License ${model.license}: ${commercial(model.commercial)}.`,
-			);
+			io.err(`Installing ${installText(model, variant, size)}`);
 			if (context.startedServer) {
 				io.err(
 					"Hatchlight was started for this command: Ctrl+C stops the download, and installing again goes on from where it stopped.",
@@ -721,20 +817,10 @@ ${COMMON_HELP}`,
 			const { hardware, disk } = view;
 			const installed = view.models.filter((m) => m.state === "installed");
 			const keys = providers.filter((p) => p.requiresKey);
-			const problems: string[] = [];
-			if (hardware.gpus.length === 0) {
-				problems.push(
-					"No graphics card was found: local models run on the CPU, very slowly.",
-				);
-			}
-			if (disk.freeBytes < 10e9) {
-				problems.push(
-					`Only ${bytes(disk.freeBytes)} free where models are kept; models take 2 to 30 GB each.`,
-				);
-			}
+			const problems = computerProblems(view);
 			if (installed.length === 0 && !keys.some((k) => k.hasKey)) {
 				problems.push(
-					"Nothing can make pictures yet: `hatchlight catalog` lists models to install, or set a key with `hatchlight keys set`.",
+					"Nothing can make pictures yet: `hatchlight setup` sets one up, step by step.",
 				);
 			}
 			// The local language model runs through Windows under WSL, where it
@@ -749,12 +835,7 @@ ${COMMON_HELP}`,
 					"The assistant's model on this computer runs only in the Windows app, not under WSL: `hatchlight chat` here needs a key for OpenAI, Google or OpenRouter.",
 				);
 			}
-			const broken = installed.filter((m) => !m.ready);
-			if (broken.length > 0) {
-				problems.push(
-					`Installed without their engine: ${broken.map((m) => m.id).join(", ")}. Install them again.`,
-				);
-			}
+			problems.push(...brokenModels(view));
 
 			if (values.json) {
 				json(io, {
@@ -772,12 +853,6 @@ ${COMMON_HELP}`,
 				});
 				return EXIT.ok;
 			}
-			const os = {
-				linux: "Linux",
-				darwin: "macOS",
-				win32: "Windows",
-				other: "Another system",
-			}[hardware.os];
 			const rows: string[][] = [
 				[
 					"Hatchlight",
@@ -786,18 +861,7 @@ ${COMMON_HELP}`,
 						: `running at ${url}`,
 				],
 				["Data", dataDir],
-				[
-					"System",
-					`${os} ${hardware.arch}${hardware.wsl ? " (WSL)" : ""}, ${bytes(hardware.memoryBytes)} memory`,
-				],
-				...hardware.gpus.map((gpu) => [
-					"GPU",
-					`${gpu.name}, ${gpu.freeBytes != null ? `${bytes(gpu.freeBytes)} free of ${bytes(gpu.memoryBytes)}` : bytes(gpu.memoryBytes)}${gpu.driver ? `, driver ${gpu.driver}` : ""}`,
-				]),
-				[
-					"Models",
-					`${disk.path}: ${bytes(disk.usedBytes)} used, ${bytes(disk.freeBytes)} free`,
-				],
+				...computerRows(view),
 				...view.engines
 					.filter((e) => e.installed)
 					.map((e) => [

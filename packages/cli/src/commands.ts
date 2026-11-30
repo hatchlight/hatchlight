@@ -6,6 +6,7 @@ import { MANAGE_COMMANDS } from "./manage";
 import { MEDIA_COMMANDS } from "./media";
 import { PREFER_COMMANDS } from "./prefer";
 import { RANK_COMMANDS } from "./rank";
+import { SETUP_COMMANDS } from "./setup";
 import { TRAIN_COMMANDS } from "./train";
 
 export {
@@ -20,6 +21,7 @@ export { extension } from "./media";
 
 /** Every command a person types, in the order the help lists them. */
 export const COMMANDS: Record<string, Command> = {
+	...SETUP_COMMANDS,
 	...MEDIA_COMMANDS,
 	...RANK_COMMANDS,
 	...PREFER_COMMANDS,

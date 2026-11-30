@@ -1,3 +1,4 @@
+import { byHand, commandLine, policyArgs } from "@hatchlight/core/agents";
 import {
 	type ApiTokenView,
 	type Settings as Choices,
@@ -31,14 +32,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { AccountSettings, UsersSettings, useAccount, useCan } from "./Accounts";
-import {
-	byHand,
-	commandLine,
-	type PolicyChange,
-	policyArgs,
-	policyChoice,
-	snippets,
-} from "./agents";
+import { type PolicyChange, policyChoice, snippets } from "./agents";
 import { type AgentPolicy, type AgentStatus, api, useServerMode } from "./api";
 import { useTour } from "./GuidedTour";
 import { type I18n, useI18n } from "./i18n";

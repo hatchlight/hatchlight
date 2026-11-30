@@ -238,6 +238,7 @@
 	"desktop.retry": "Try again",
 	"desktop.retryHint": "If another Hatchlight window is open, close it, then try again.",
 	"desktop.starting": "Opening Hatchlight…",
+	"errors.agentAlreadyThere": "{agent} already has a server named hatchlight, or one under its old name, so nothing was changed.",
 	"errors.agentChangeByHand": "{agent} already has a server named hatchlight. Remove it in {agent} first; Hatchlight changed nothing.",
 	"errors.agentConfigUnreadable": "{agent}'s settings file ({path}) cannot be read, so Hatchlight left it as it is. Fix or remove it, then try again.",
 	"errors.agentEntryChanged": "The server named hatchlight in {agent} changed since you were asked, so nothing was replaced. Look again.",

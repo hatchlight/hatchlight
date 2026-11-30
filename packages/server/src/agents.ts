@@ -150,6 +150,8 @@ export interface AgentsStatus {
 	};
 	/** The other agents, by their own settings. */
 	agents: AgentStatus[];
+	/** Connecting may be asked to add only: told by a server that knows how. */
+	onlyNew?: boolean;
 }
 
 /** What a server answers: agents are set up on the person's own computer. */
@@ -711,6 +713,14 @@ const changeByHand = (id: AgentId) =>
 		{ agent: AGENT_NAMES[id] },
 	);
 
+/** Asked to add only, where something by this name is there, whatever it is. */
+const alreadyThere = (agent: string) =>
+	new ValidationError(
+		`${agent} already has a server named ${NAME}, or one under its old name, so nothing was changed`,
+		"agentAlreadyThere",
+		{ agent },
+	);
+
 const entryChanged = (id: AgentId) =>
 	new ValidationError(
 		`The server named ${NAME} in ${AGENT_NAMES[id]} is not the one that was to be replaced, so nothing was changed`,
@@ -898,9 +908,19 @@ export class Agents {
 		};
 	}
 
-	/** Adds Hatchlight to Claude Desktop, or updates what it may spend. */
-	connectClaudeDesktop(policy: AgentPolicy): Promise<void> {
+	/**
+	 * Adds Hatchlight to Claude Desktop, or updates what it may spend; with
+	 * `onlyNew`, only adds it, where nothing has its name, old or new.
+	 */
+	connectClaudeDesktop(policy: AgentPolicy, onlyNew = false): Promise<void> {
 		return this.change(async (config, { desktop }) => {
+			const named = config.mcpServers ?? {};
+			if (
+				onlyNew &&
+				[NAME, LEGACY_NAME].some((name) => Object.hasOwn(named, name))
+			) {
+				throw alreadyThere("Claude Desktop");
+			}
 			// Replacing the entry from before the rename keeps what the person
 			// added to it.
 			const before = config.mcpServers?.[NAME]
@@ -1016,9 +1036,15 @@ export class Agents {
 	 * Adds Hatchlight to an agent. Cursor's entry is also updated here, and
 	 * one that is not this app's replaced when `replace` is its `foreignId`. Claude Code and Codex
 	 * are only asked to add it where nothing by this name is seen. VS Code is
-	 * the person's to set up: what it has cannot be seen.
+	 * the person's to set up: what it has cannot be seen. With `onlyNew`, it
+	 * is only added where nothing has its name, and never replaces anything.
 	 */
-	connect(id: AgentId, policy: AgentPolicy, replace?: string): Promise<void> {
+	connect(
+		id: AgentId,
+		policy: AgentPolicy,
+		replace?: string,
+		onlyNew = false,
+	): Promise<void> {
 		return this.enqueue(async () => {
 			const target = await this.target(id);
 			const { launch, config, program } = target;
@@ -1029,6 +1055,7 @@ export class Agents {
 				const entry = Object.hasOwn(servers, NAME) ? servers[NAME] : undefined;
 				const ours = isOurs(entry, launch);
 				const named = Object.hasOwn(servers, NAME);
+				if (onlyNew && named) throw alreadyThere(AGENT_NAMES[id]);
 				const foreign = named && !ours;
 				// The person agreed to replace what they were shown, only that.
 				if (
@@ -1060,6 +1087,9 @@ export class Agents {
 			}
 			if (id === "vscode" || !program || !config) throw manual(id);
 			const { servers, otherScope } = await readServers(config, id);
+			if (onlyNew && Object.hasOwn(servers, NAME)) {
+				throw alreadyThere(AGENT_NAMES[id]);
+			}
 			if (Object.hasOwn(servers, NAME) || otherScope !== null) {
 				throw changeByHand(id);
 			}

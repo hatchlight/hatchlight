@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
-import { defaultDataDir } from "@hatchlight/core";
+import { appEnv, defaultDataDir, readServerInfo } from "@hatchlight/core";
 import {
 	type Connection,
 	connect,
@@ -8,6 +8,7 @@ import {
 	ServerError,
 } from "@hatchlight/mcp";
 import { Api } from "./api";
+import { SeveralLinesError } from "./command";
 import {
 	COMMANDS,
 	type Command,
@@ -19,6 +20,9 @@ import {
 } from "./commands";
 import { launcher, openInBrowser, serverArgs } from "./launcher";
 
+/** How long after a hidden line more of it, pasted, is waited for. */
+const PASTE_MS = 300;
+
 /** A line typed at the terminal, shown as typed or not at all. */
 function ask(
 	prompt: string,
@@ -28,7 +32,7 @@ function ask(
 	stop?: AbortSignal,
 ): Promise<string | null> {
 	if (stop?.aborted) return Promise.resolve(null);
-	return new Promise((done) => {
+	return new Promise((done, refuse) => {
 		if (!shown) process.stderr.write(prompt);
 		const lines = createInterface({
 			input: process.stdin,
@@ -55,8 +59,24 @@ function ask(
 			done(answer);
 		});
 		lines.question(shown ? prompt : "", (line) => {
-			answer = line;
-			lines.close();
+			if (shown) {
+				answer = line;
+				lines.close();
+				return;
+			}
+			// Still hidden: what else comes was pasted with it, and is dropped.
+			let more = false;
+			const typed = (_: unknown, key?: { sequence?: string }) => {
+				// The second half of a line's end.
+				if (key?.sequence !== "\n") more = true;
+			};
+			process.stdin.on("keypress", typed);
+			lines.once("close", () => process.stdin.off("keypress", typed));
+			setTimeout(() => {
+				if (more) refuse(new SeveralLinesError());
+				else answer = line;
+				lines.close();
+			}, PASTE_MS);
 		});
 	});
 }
@@ -67,9 +87,9 @@ const QUIET_MS = 50;
 const DISCARD_MS = 1000;
 
 /** Reads what was typed so far, and forgets it, but for Ctrl+C. */
-async function discardTyped(interrupted: () => void): Promise<void> {
+async function discardTyped(interrupted: () => void): Promise<boolean> {
 	const { stdin } = process;
-	if (!stdin.isTTY) return;
+	if (!stdin.isTTY) return true;
 	let last = Date.now();
 	const until = last + DISCARD_MS;
 	const drop = (chunk: Buffer | string) => {
@@ -82,8 +102,10 @@ async function discardTyped(interrupted: () => void): Promise<void> {
 	stdin.resume();
 	while (Date.now() < Math.min(last + QUIET_MS, until)) await Bun.sleep(5);
 	stdin.off("data", drop);
+	const quiet = Date.now() - last >= QUIET_MS;
 	stdin.pause();
 	stdin.setRawMode(false);
+	return quiet;
 }
 
 /** A closing terminal's signals come within this long of each other. */
@@ -210,8 +232,8 @@ function terminal(interrupts: Interrupts): Io {
 		open: openInBrowser,
 		interactive: process.stdin.isTTY === true,
 		discardTyped: async () => {
-			if (interrupts.question?.aborted) return;
-			await discardTyped(() => interrupts.take());
+			if (interrupts.question?.aborted) return true;
+			return discardTyped(() => interrupts.take());
 		},
 		readLine: (prompt) => {
 			clear();
@@ -238,6 +260,23 @@ function terminal(interrupts: Interrupts): Io {
 /** Times a command keeps, when not those it has. */
 type CommandTimes = Pick<Context, "pollMs" | "stopMs"> & { repeatMs?: number };
 
+/**
+ * "server" or "demo" when that is what runs on a data directory, or what
+ * would be started on it; else null. Asked apart from connecting, which a
+ * server with accounts refuses.
+ */
+async function serverMode(dataDir: string): Promise<string | null> {
+	const info = await readServerInfo(dataDir);
+	const mode = info
+		? await new Api(info.url, (url, init) =>
+				fetch(url, { ...init, signal: AbortSignal.timeout(3000) }),
+			)
+				.serverMode()
+				.catch(() => null)
+		: appEnv(process.env, "MODE");
+	return mode && mode !== "personal" ? mode : null;
+}
+
 /** Runs a command such as `hatchlight generate`; returns the exit code. */
 export async function runCommand(
 	name: string,
@@ -258,6 +297,10 @@ export async function runCommand(
 		}
 		const dataDir =
 			(values["data-dir"] as string | undefined) ?? defaultDataDir();
+		if (command.onServer) {
+			const mode = await serverMode(dataDir);
+			if (mode) return command.onServer(mode, values, io);
+		}
 		let connection: Connection;
 		if (command.offline) {
 			connection = { url: "", started: false };

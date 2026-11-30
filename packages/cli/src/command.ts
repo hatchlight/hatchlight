@@ -28,11 +28,17 @@ export interface Io {
 	open(url: string): void;
 	/** A person answers at a terminal, rather than a script or a pipe. */
 	interactive: boolean;
-	/** Forgets what was typed before now, so it answers no question to come. */
-	discardTyped(): Promise<void>;
+	/**
+	 * Forgets what was typed before now, so it answers no question to come.
+	 * False when input never went quiet, such as from a key held down.
+	 */
+	discardTyped(): Promise<boolean>;
 	/** A line the person types; null when they are done (Ctrl+D, Ctrl+C). */
 	readLine(prompt: string): Promise<string | null>;
-	/** Like `readLine`, without showing what is typed, for keys. */
+	/**
+	 * Like `readLine`, without showing what is typed, for keys. Several lines
+	 * pasted together are refused, with a `SeveralLinesError`.
+	 */
 	readSecret(prompt: string): Promise<string | null>;
 	/** All of standard input, for what is piped in. */
 	readAll(): Promise<string>;
@@ -51,12 +57,21 @@ export interface Context {
 	pollMs?: number;
 	/** How long stopping what is being made may take (default: 10 s). */
 	stopMs?: number;
+	/** How long looking at how something goes may take (default: 10 s). */
+	lookMs?: number;
 	/** Chance, from 0 up to 1 (default: `Math.random`). */
 	random?: () => number;
 }
 
 /** The command was given wrong; says how. */
 export class UsageError extends Error {}
+
+/** Several lines were pasted where one is asked for. */
+export class SeveralLinesError extends UsageError {
+	constructor() {
+		super("Several lines were given, where a key is one: none was used.");
+	}
+}
 
 /** Exit codes. */
 export const EXIT = {
@@ -91,6 +106,11 @@ export interface Command {
 	 * Ctrl+C, also at a question: the command has things to stop first.
 	 */
 	stopsOnSignals?: boolean;
+	/**
+	 * Set, it only works on a person's own computer: it runs this in place of
+	 * connecting, which takes credentials, when the server is for more people.
+	 */
+	onServer?(mode: string, values: Values, io: Io): number;
 	run(values: Values, positionals: string[], context: Context): Promise<number>;
 }
 
@@ -192,6 +212,27 @@ export function pause(ms: number, signal: AbortSignal): Promise<void> {
 		const timer = setTimeout(finish, ms);
 		signal.addEventListener("abort", finish, { once: true });
 	});
+}
+
+/** Looks in a row that fail before something is no longer followed. */
+export const MAX_LOOKS = 10;
+
+/** What comes of work, or null when it fails, takes too long or is stopped. */
+export async function soon<T>(
+	work: Promise<T>,
+	ms = 10_000,
+	signal?: AbortSignal,
+): Promise<T | null> {
+	const over = new AbortController();
+	const any = signal ? AbortSignal.any([signal, over.signal]) : over.signal;
+	try {
+		return await Promise.race([
+			work.catch(() => null),
+			pause(ms, any).then(() => null),
+		]);
+	} finally {
+		over.abort();
+	}
 }
 
 /** A command's arguments, read and checked; a usage error when they are wrong. */

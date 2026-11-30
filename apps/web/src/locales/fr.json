@@ -238,6 +238,7 @@
 	"desktop.retry": "Réessayer",
 	"desktop.retryHint": "Si une autre fenêtre Hatchlight est ouverte, fermez-la, puis réessayez.",
 	"desktop.starting": "Ouverture de Hatchlight…",
+	"errors.agentAlreadyThere": "{agent} a déjà un serveur nommé hatchlight, ou un sous son ancien nom, rien n'a donc été modifié.",
 	"errors.agentChangeByHand": "{agent} a déjà un serveur nommé hatchlight. Retirez-le d'abord dans {agent} ; Hatchlight n'a rien modifié.",
 	"errors.agentConfigUnreadable": "Le fichier de paramètres de {agent} ({path}) est illisible, Hatchlight l'a donc laissé tel quel. Corrigez-le ou supprimez-le, puis réessayez.",
 	"errors.agentEntryChanged": "Le serveur nommé hatchlight dans {agent} a changé depuis la question, rien n'a donc été remplacé. Regardez à nouveau.",

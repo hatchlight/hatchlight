@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ChatReply } from "@hatchlight/core";
 import { picture, safetensors } from "@hatchlight/core/testing";
@@ -79,6 +79,121 @@ describe("local models", () => {
 			t.run("install", ["tiny", "--variant", "huge"]),
 		).rejects.toThrow("has no variant huge; it has full");
 	});
+});
+
+describe("an install that is followed", () => {
+	/** Tiny with its files here, and its engine gone for good. */
+	async function broken() {
+		let gone = false;
+		const t = await terminal({
+			fetch: async (url) =>
+				gone && url.endsWith(".zip")
+					? new Response("gone", { status: 404 })
+					: null,
+		});
+		await t.run("install", ["tiny"]);
+		gone = true;
+		await rm(join(t.dir, "data", "models", "engines"), { recursive: true });
+		const [tiny] = (await t.api.localModels()).models;
+		expect(tiny).toMatchObject({ state: "installed", ready: false });
+		return t;
+	}
+
+	test("is done only when the model can run", async () => {
+		const t = await broken();
+		expect(await t.run("install", ["tiny"])).toBe(EXIT.failed);
+		expect(t.err.join("\n")).not.toContain("is installed. Use it with");
+	});
+
+	/** Looking at the models fails `times` times once the install started. */
+	function failing(t: Awaited<ReturnType<typeof terminal>>, times: number) {
+		const { localModels, install } = t.api;
+		let left = 0;
+		t.api.install = async (...given) => {
+			await install(...given);
+			left = times;
+		};
+		t.api.localModels = async () => {
+			if (left-- > 0) throw new Error("connection lost");
+			return localModels();
+		};
+	}
+
+	test("goes on past a look that failed, and says it", async () => {
+		const t = await terminal();
+		failing(t, 2);
+		expect(await t.run("install", ["tiny"])).toBe(EXIT.ok);
+		expect(t.err.join("\n")).toContain("trying again");
+	}, 20_000);
+
+	for (const startedServer of [true, false]) {
+		test(`a look never answered counts as failed (${startedServer ? "started" : "running"})`, async () => {
+			const t = await terminal({ startedServer, lookMs: 20 });
+			const { install, cancelInstall } = t.api;
+			t.api.install = async (...given) => {
+				await install(...given);
+				t.api.localModels = () => new Promise(() => {});
+			};
+			// Nor is stopping it.
+			t.api.cancelInstall = () => new Promise(() => {});
+			expect(await t.run("install", ["tiny"])).toBe(EXIT.failed);
+			expect(t.err.join("\n")).toContain("Lost touch");
+			await cancelInstall("tiny");
+		}, 30_000);
+
+		test(`Ctrl+C works while a look is not answered (${startedServer ? "started" : "running"})`, async () => {
+			const t = await terminal({ startedServer });
+			const { install } = t.api;
+			t.api.install = async (...given) => {
+				await install(...given);
+				t.api.localModels = () => {
+					setTimeout(() => t.interrupt(), 20);
+					return new Promise(() => {});
+				};
+			};
+			const start = Date.now();
+			expect(await t.run("install", ["tiny"])).toBe(EXIT.interrupted);
+			expect(Date.now() - start).toBeLessThan(4000);
+		});
+	}
+
+	for (const startedServer of [true, false]) {
+		test(`ends after too many, ${startedServer ? "with its download stopped" : "saying it may go on"}`, async () => {
+			const t = await terminal({
+				startedServer,
+				fetch: (url, init) =>
+					url.endsWith(".zip")
+						? Promise.resolve(null)
+						: new Promise((_, reject) =>
+								init?.signal?.addEventListener("abort", () =>
+									reject(new Error("aborted")),
+								),
+							),
+			});
+			const canceled: string[] = [];
+			const { cancelInstall } = t.api;
+			t.api.cancelInstall = async (id) => {
+				canceled.push(id);
+				await cancelInstall(id);
+			};
+			failing(t, Number.POSITIVE_INFINITY);
+			expect(await t.run("install", ["tiny"])).toBe(EXIT.failed);
+			expect(canceled).toEqual(startedServer ? ["tiny"] : []);
+			expect(t.err.join("\n")).toContain(
+				startedServer ? "was stopped" : "may still be going on",
+			);
+			await cancelInstall("tiny");
+		}, 40_000);
+	}
+});
+
+test("a key of more than one line is not set", async () => {
+	const t = await terminal({ typed: ["sk-1\nsecond line"] });
+	t.provider.requiresKey = true;
+	await expect(t.run("keys", ["set", "fake"])).rejects.toThrow("everal lines");
+	expect(
+		(await t.api.providers()).every((p) => !p.requiresKey || !p.hasKey),
+	).toBe(true);
 });
 
 describe("LoRAs", () => {

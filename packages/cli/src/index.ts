@@ -70,6 +70,8 @@ const HELP = `Hatchlight — one interface for many image generation models
 Usage: hatchlight [serve] [options]   Start the app
        hatchlight <command> [options]
 
+New here? \`hatchlight setup\` takes you to a first picture, step by step.
+
 Commands (see hatchlight <command> --help):
 ${commandList()}
   mcp       Connect an AI agent

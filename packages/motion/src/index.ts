@@ -4,6 +4,17 @@
  * and dim at first, and sharpens as it forms.
  */
 
+export { type EggLook, egg } from "./egg";
+export {
+	type Hatch,
+	type HatchMoment,
+	hatchAt,
+	newHatch,
+	openHatch,
+	skipHatch,
+	stepHatch,
+} from "./hatch";
+
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
 /**

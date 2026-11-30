@@ -39,6 +39,12 @@ time:
 Why they are not signed, and how signing will work: the
 [code signing policy](../CODE_SIGNING_POLICY.md).
 
+If you prefer the terminal, `hatchlight setup` goes through the same choices,
+asking before each change: see
+[Set up from the terminal](command-line.md#set-up-from-the-terminal). The
+desktop app does not put a `hatchlight` command on your system; see
+[Getting the command](command-line.md#getting-the-command).
+
 Hatchlight needs no account. Check [Where it runs](../README.md#where-it-runs)
 to see whether models can run on your computer; if they cannot, cloud models
 still work.

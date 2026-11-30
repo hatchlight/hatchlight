@@ -187,6 +187,7 @@ Claude Code or Claude Desktop, use your models. With [Bun](https://bun.sh)
 installed:
 
 ```sh
+bunx hatchlight setup   # a model, keys, agents and a first picture, step by step
 bunx hatchlight generate "a lighthouse at dusk" -m local/sdxl-turbo -o out/
 claude mcp add hatchlight -- bunx hatchlight mcp
 ```

@@ -235,6 +235,7 @@
 	"desktop.retry": "再試行",
 	"desktop.retryHint": "別の Hatchlight ウィンドウが開いている場合は、閉じてから再試行してください。",
 	"desktop.starting": "Hatchlight を開いています…",
+	"errors.agentAlreadyThere": "{agent} には hatchlight という名前、または以前の名前のサーバーがすでにあるため、何も変更していません。",
 	"errors.agentChangeByHand": "{agent} には hatchlight という名前のサーバーがすでにあります。先に {agent} 側で削除してください。Hatchlight は何も変更していません。",
 	"errors.agentConfigUnreadable": "{agent} の設定ファイル({path})を読み込めないため、Hatchlight は変更しませんでした。修正するか削除してから、もう一度お試しください。",
 	"errors.agentEntryChanged": "確認した後に {agent} の hatchlight という名前のサーバーが変わったため、何も置き換えませんでした。もう一度ご確認ください。",

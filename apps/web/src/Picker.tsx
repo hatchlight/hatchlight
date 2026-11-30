@@ -1,3 +1,9 @@
+import {
+	bestLocal,
+	type FitLevel,
+	fitLevel,
+	localFit,
+} from "@hatchlight/core/recommend";
 import type {
 	BestFor,
 	Hardware,
@@ -37,13 +43,9 @@ import { type I18n, useI18n } from "./i18n";
 import { useModelProgress } from "./live";
 import {
 	bestCloud,
-	bestLocal,
 	cloudFamilies,
 	type Family,
-	type FitLevel,
-	fitLevel,
 	gpuMemory,
-	localFit,
 	neededMemory,
 	sortLocal,
 } from "./recommend";

@@ -136,6 +136,7 @@ the app, or a session in it.
 ## Set up from the terminal
 
 ```sh
+hatchlight setup                  # from just installed to a first picture
 hatchlight doctor                 # the GPU, disk, models and what is missing
 hatchlight catalog                # models to download, and how they fit
 hatchlight install sdxl-turbo     # download one and wait until it is ready
@@ -147,6 +148,51 @@ hatchlight folders add ~/ComfyUI  # use the models of another app where they are
 hatchlight trainer install        # then train a LoRA from your pictures:
 hatchlight train photos/ --name "My dog" --trigger qzxdog --consent --samples out/
 ```
+
+### Step by step
+
+`hatchlight setup` goes through what a new installation needs, one question at
+a time. Each step looks at what is there first, and says **already done** when
+it is, so it can be run again at any time:
+
+1. **computer**: the graphics card, memory and disk, and what may be a problem.
+2. **models**: the folders of other apps found here, or one you type, whose
+   models are used where they are; then, when no model is ready, the one that
+   runs best here, with its size, license and the room on the disk. Type
+   another id from `hatchlight catalog` to see that one instead.
+3. **keys**: keys for cloud models, typed without being shown.
+4. **agents**: Claude Desktop, Claude Code, Cursor and Codex are connected one
+   by one, only where they say they are not connected and no server named
+   `hatchlight` is there. Otherwise, and always for VS Code, what to run or
+   paste is shown and nothing is changed. Paid models stay off; once you have
+   a key, you can turn them on for an agent you connect here, with a limit.
+5. **test**: a first picture, made for free on this computer. With two models
+   or more it also offers to [compare them blind](#compare-models-blind).
+
+Enter at any question changes nothing, and what was typed before a question
+does not answer it. A key held down ends it. Comparing asks as
+`hatchlight rank` does. `q` or Ctrl+D goes straight to the summary, and so does
+Ctrl+C, which exits with 130. A step that fails does not stop the next; the
+summary says what was done, skipped or failed, and the command to go on with.
+Ctrl+C during a download keeps what was downloaded: it stops a download of a
+Hatchlight started for the command, and one that was already running goes on
+with it.
+
+```sh
+hatchlight setup --only models,agents    # only these steps
+hatchlight setup --yes                   # link the folders found, nothing else
+hatchlight setup --install sdxl-turbo --connect cursor,codex --json
+```
+
+`--yes` downloads, connects and spends nothing. What `--install` and
+`--connect` ask for is done before any question; an agent connected by `--connect` never gets paid models, and one
+that cannot be connected safely is left as it is and counts as failed. With
+`--json`, only the summary goes to standard output. Without a terminal and
+without `--yes`, `--install` or `--connect`, what is missing is listed, nothing
+is changed, and the exit code is 2. It exits with 1 when something failed. On a
+server with accounts or a public demo it says why it does not apply.
+
+### Models, keys and folders
 
 `install hf:<owner>/<repo>` opens a Hugging Face repository: a model the
 catalog has is installed as usual, and a single SDXL or SD 1.5 checkpoint or
@@ -190,6 +236,9 @@ Cursor it is replaced only after asking.
 
 Each agent has its own limits. Paid models stay off unless you tick **Also let
 it use paid models, on your keys**, and **Spend at most** caps what it spends.
+
+**From the terminal**, `hatchlight setup --only agents` does the same, but
+changes nothing that is already there.
 
 **Without the app**, with Bun:
 

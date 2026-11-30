@@ -259,7 +259,7 @@ export class Duels {
 }
 
 /** Whether a model can make a picture from words alone, to compare. */
-const canDuel = (model: ModelSpec) =>
+export const canDuel = (model: ModelSpec) =>
 	model.media === "image" &&
 	model.operations.includes("generate") &&
 	model.capabilities.upscale == null &&
@@ -281,7 +281,8 @@ const atLeast = (usd: number) =>
 const cents = (usd: number) =>
 	usd < 0.01 ? "less than $0.01" : `about ${money(usd)}`;
 
-const yes = (answer: string | null) => /^y(es)?$/i.test(answer?.trim() ?? "");
+export const yes = (answer: string | null) =>
+	/^y(es)?$/i.test(answer?.trim() ?? "");
 
 /** The limit on spending; null when paid models may not be used. */
 function spendLimit(values: Values): number | null {
@@ -357,7 +358,7 @@ async function contenders(
 }
 
 /** The turn as it stands. */
-async function turnNow(
+export async function turnNow(
 	api: Api,
 	sessionId: string,
 	turnId: string,
@@ -374,7 +375,7 @@ async function turnNow(
  * can miss being stopped as it starts, so it is asked again until it has.
  * Says whether all have.
  */
-async function stopJobs(
+export async function stopJobs(
 	sessionId: string,
 	turn: TurnView,
 	{ api, pollMs = 500, stopMs = STOP_MS }: Context,

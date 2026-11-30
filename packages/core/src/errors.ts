@@ -5,6 +5,7 @@ export type ErrorParams = Record<string, string | number>;
  * one in every language; adding a code here means adding it to the catalogs.
  */
 export const ERROR_CODES = [
+	"agentAlreadyThere",
 	"agentChangeByHand",
 	"agentConfigUnreadable",
 	"agentEntryChanged",

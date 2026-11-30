@@ -9,12 +9,10 @@ import type {
 } from "@hatchlight/core/types";
 import {
 	bestCloud,
-	bestLocal,
 	categoryOf,
 	cloudFamilies,
 	filterLocal,
 	firstModel,
-	fitLevel,
 	gpuMemory,
 	neededMemory,
 	recommendedLocal,
@@ -101,13 +99,6 @@ const keyed = (...ids: string[]): ProviderStatus[] =>
 	}));
 
 describe("fit", () => {
-	test("says how a model runs in plain levels", () => {
-		expect(fitLevel("gpu")).toBe("great");
-		expect(fitLevel("offload")).toBe("slow");
-		expect(fitLevel("cpu")).toBe("slow");
-		expect(fitLevel("none")).toBe("none");
-	});
-
 	test("reads the memory the chosen version needs and the GPU has", () => {
 		expect(neededMemory(local("a", "gpu"))).toBe(8 * GB);
 		expect(neededMemory(local("a", "gpu", { variant: null }))).toBeNull();
@@ -116,37 +107,6 @@ describe("fit", () => {
 		} as Hardware;
 		expect(gpuMemory(hardware)).toBe(12 * GB);
 		expect(gpuMemory({ gpus: [] } as unknown as Hardware)).toBeNull();
-	});
-});
-
-describe("bestLocal", () => {
-	test("prefers a quick model that fits the graphics card", () => {
-		const pick = bestLocal([
-			local("sdxl-base", "gpu", { size: 6 * GB }),
-			local("sdxl-turbo", "gpu"),
-			local("flux-schnell", "offload"),
-		]);
-		expect(pick?.id).toBe("sdxl-turbo");
-	});
-
-	test("prefers what is already installed or installing", () => {
-		const pick = bestLocal([
-			local("sdxl-turbo", "gpu"),
-			local("sdxl-base", "gpu", { state: "downloading" }),
-		]);
-		expect(pick?.id).toBe("sdxl-base");
-	});
-
-	test("recommends nothing without a graphics card that runs it", () => {
-		expect(
-			bestLocal([local("sdxl-turbo", "cpu"), local("z", "none")]),
-		).toBeUndefined();
-	});
-
-	test("keeps to the media asked for", () => {
-		const video = local("wan", "gpu", { media: "video" });
-		expect(bestLocal([video], "image")).toBeUndefined();
-		expect(bestLocal([video], "video")?.id).toBe("wan");
 	});
 });
 
