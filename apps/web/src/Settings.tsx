@@ -737,7 +737,7 @@ function AgentPanel({
 					<CopyLine text={commandLine(agent.removeCommand, agent.shell)} />
 				)}
 			{agent.id === "codex" && agent.present && agent.config && (
-				<p className="mt-3 text-sm text-dim">
+				<p className="mt-3 text-sm break-words text-dim">
 					{t("settings.agentsRemoveCodex", { path: agent.config })}
 				</p>
 			)}
@@ -748,7 +748,7 @@ function AgentPanel({
 			)}
 			{!same && (agent.available || agent.id === "claude-code") && (
 				<>
-					<p className="mt-3 text-sm text-dim">
+					<p className="mt-3 text-sm break-words text-dim">
 						{agent.command
 							? t("settings.agentsCode")
 							: agent.id === "vscode"
@@ -772,7 +772,7 @@ function AgentPanel({
 					/>
 				</>
 			)}
-			{projectFile && (
+			{projectFile && agent.available && (
 				<p className="mt-3 text-sm text-dim">
 					{t("settings.agentsProjectFiles", { file: projectFile })}
 				</p>
@@ -827,7 +827,7 @@ function Agents() {
 				intro={t("settings.agentsIntro")}
 			/>
 			<CardContent className="flex flex-col gap-5">
-				<div className="grid gap-3 md:grid-cols-2">
+				<div className="grid items-start gap-3 md:grid-cols-2">
 					<div className={PANEL}>
 						<div className="flex items-baseline justify-between gap-4">
 							<h3 className="font-medium">Claude Desktop</h3>
