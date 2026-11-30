@@ -20,7 +20,9 @@
   <a href="https://glama.ai/mcp/servers/hatchlight/hatchlight"><img src="https://glama.ai/mcp/servers/hatchlight/hatchlight/badges/score.svg" alt="Hatchlight MCP server on Glama"></a>
 </p>
 
-![Hatchlight: one prompt sent to SDXL Turbo and Stable Diffusion XL on this computer, both pictures forming side by side, each with its time (the wait is sped up 4×, as the video says)](.github/assets/compare.gif)
+![Hatchlight: one prompt sent to SDXL Turbo, FLUX.1 schnell and Z-Image Turbo on this computer: each waits as an egg, cracks as it is made, and opens on its picture](.github/assets/compare.gif)
+
+_Three local models on one RTX 4070 SUPER, in 5.8, 19.5 and 16.4 seconds. The waits are sped up 6×; the eggs hatch at their own speed._
 
 Make pictures and videos with many AI models, side by side. Run them on your
 own graphics card for free, or use the services you already pay for with your
