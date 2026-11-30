@@ -1214,7 +1214,9 @@ export function Composer(props: Props) {
 								id={ids.panel}
 								tabIndex={-1}
 								aria-label={names[opened]}
-								className="shrink-0 rounded-2xl border border-line bg-panel p-4 outline-none"
+								// A rule of the page would draw a box around it all: what is inside
+								// shows the focus as it moves on.
+								className="shrink-0 rounded-2xl border border-line bg-panel p-4 outline-none!"
 							>
 								{body}
 							</section>
