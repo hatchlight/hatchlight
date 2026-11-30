@@ -33,7 +33,7 @@ export function Row({
 	/** Keeps what is inside while closed, such as a form half filled in. */
 	keepMounted?: boolean;
 	tour?: string;
-	heading?: "h2" | "h3";
+	heading?: "h2" | "h3" | "h4";
 	className?: string;
 	children: ReactNode;
 }) {

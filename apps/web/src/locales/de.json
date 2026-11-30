@@ -989,7 +989,7 @@
 	"settings.translateLocal": "Dieser Computer, kostenlos",
 	"settings.translateLocalAskAdmin": "· ein Admin dieses Servers kann es installieren",
 	"settings.translateLocalMissing": "· unten installieren",
-	"settings.translateNoKey": "· seinen Schlüssel unter Schlüssel hinzufügen",
+	"settings.translateNoKey": "· seinen Schlüssel unter „Schlüssel“ hinzufügen",
 	"settings.translateOff": "Nicht übersetzen",
 	"settings.translateWith": "Übersetzen mit",
 	"settings.translation": "Prompt-Übersetzung",

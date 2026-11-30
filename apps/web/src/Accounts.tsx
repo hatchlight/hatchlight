@@ -95,7 +95,6 @@ const reload = () => {
 
 /** A text field tall enough to touch. */
 const FIELD = "h-10";
-/** A panel inside a section: one form, one list. */
 
 const inviteToken = (hash: string) =>
 	/^#\/invite\/([\w-]+)$/.exec(hash)?.[1] ?? null;
@@ -684,10 +683,35 @@ function ChoosePassword() {
 	);
 }
 
+/** Changing the password, kept apart from its form: a row may close over it. */
+const useChangePassword = () => useMutation({ mutationFn: api.changePassword });
+
+/** How changing it went. */
+function PasswordResult({
+	change,
+	id,
+}: {
+	change: ReturnType<typeof useChangePassword>;
+	id?: string;
+}) {
+	const { t } = useI18n();
+	if (change.isSuccess) {
+		return (
+			<p role="status" className="text-sm text-good">
+				{t("account.passwordChanged")}
+			</p>
+		);
+	}
+	return <Problem error={change.error} id={id} />;
+}
+
 function PasswordForm({
+	change,
 	onDone,
 	wide = false,
 }: {
+	/** Given by who shows how it went elsewhere. */
+	change?: ReturnType<typeof useChangePassword>;
 	onDone?: () => void;
 	/** The only form of a screen: its button spans it, in the Aurora light. */
 	wide?: boolean;
@@ -696,23 +720,23 @@ function PasswordForm({
 	const id = useId();
 	const [current, setCurrent] = useState("");
 	const [next, setNext] = useState("");
-	const [done, setDone] = useState(false);
-	const change = useMutation({
-		mutationFn: () => api.changePassword({ current, next }),
-		onSuccess: () => {
-			setCurrent("");
-			setNext("");
-			setDone(true);
-			onDone?.();
-		},
-	});
+	const own = useChangePassword();
+	const using = change ?? own;
 	return (
 		<form
 			className="flex flex-col gap-4"
 			onSubmit={(event) => {
 				event.preventDefault();
-				setDone(false);
-				change.mutate();
+				using.mutate(
+					{ current, next },
+					{
+						onSuccess: () => {
+							setCurrent("");
+							setNext("");
+							onDone?.();
+						},
+					},
+				);
 			}}
 		>
 			<Field label={t("account.currentPassword")}>
@@ -722,7 +746,7 @@ function PasswordForm({
 					onChange={(event) => setCurrent(event.target.value)}
 					autoComplete="current-password"
 					required
-					aria-describedby={change.error ? `${id}-error` : undefined}
+					aria-describedby={!change && using.error ? `${id}-error` : undefined}
 					className={FIELD}
 				/>
 			</Field>
@@ -741,17 +765,12 @@ function PasswordForm({
 			<p id={`${id}-hint`} className="text-xs text-dim">
 				{t("account.passwordHint", { min: MIN_PASSWORD })}
 			</p>
-			<Problem error={change.error} id={`${id}-error`} />
-			{done && (
-				<p role="status" className="text-sm text-good">
-					{t("account.passwordChanged")}
-				</p>
-			)}
+			{!change && <PasswordResult change={using} id={`${id}-error`} />}
 			<Button
 				type="submit"
 				variant={wide ? "aurora" : "outline"}
 				size={wide ? "lg" : "default"}
-				disabled={change.isPending || next.length < MIN_PASSWORD}
+				disabled={using.isPending || next.length < MIN_PASSWORD}
 				className={wide ? undefined : "self-start"}
 			>
 				{t("account.changePassword")}
@@ -806,6 +825,7 @@ export function AccountMenu({ className }: { className: string }) {
 export function AccountSettings() {
 	const account = useAccount();
 	const { t, bytes } = useI18n();
+	const change = useChangePassword();
 	if (!account) return null;
 	const { usedBytes, quotaBytes } = account.storage;
 	return (
@@ -830,9 +850,18 @@ export function AccountSettings() {
 					</div>
 				)}
 			</Setting>
-			<Row keepMounted title={t("account.changePassword")}>
+			<Row
+				keepMounted
+				alwaysAt="end"
+				title={t("account.changePassword")}
+				always={
+					(change.isSuccess || change.error != null) && (
+						<PasswordResult change={change} />
+					)
+				}
+			>
 				<div className="max-w-sm">
-					<PasswordForm />
+					<PasswordForm change={change} />
 				</div>
 			</Row>
 			<TwoStep enabled={account.totp} />
@@ -1451,17 +1480,19 @@ function People({ me }: { me: AccountView }) {
 }
 
 /** A person's API tokens, for an admin or owner who may end them. */
-function PersonTokens({ userId }: { userId: string }) {
+function PersonTokens({
+	userId,
+	revoking,
+	revoke,
+}: {
+	userId: string;
+	revoking: boolean;
+	revoke(tokenId: string): void;
+}) {
 	const { t } = useI18n();
-	const client = useQueryClient();
 	const tokens = useQuery({
 		queryKey: ["user-tokens", userId],
 		queryFn: () => api.userTokens(userId),
-	});
-	const revoke = useMutation({
-		mutationFn: (id: string) => api.revokeUserToken(userId, id),
-		onSuccess: () =>
-			client.invalidateQueries({ queryKey: ["user-tokens", userId] }),
 	});
 	return (
 		<div className="flex flex-col gap-2">
@@ -1482,13 +1513,13 @@ function PersonTokens({ userId }: { userId: string }) {
 							label={t("tokens.revoke")}
 							question={t("tokens.revokeQuestion", { name: token.name })}
 							confirm={t("tokens.revoke")}
-							disabled={revoke.isPending}
-							onConfirm={() => revoke.mutate(token.id)}
+							disabled={revoking}
+							onConfirm={() => revoke(token.id)}
 						/>
 					</li>
 				))}
 			</ul>
-			<Problem error={tokens.error ?? revoke.error} />
+			<Problem error={tokens.error} />
 		</div>
 	);
 }
@@ -1508,6 +1539,12 @@ function Person({ user, me }: { user: AccountView; me: AccountView }) {
 	const reset = useMutation({
 		mutationFn: () => api.resetPassword(user.id),
 		onSuccess: () => setCopied(false),
+	});
+	// Here, not with the tokens: closing their row must not hide a failure.
+	const revoke = useMutation({
+		mutationFn: (id: string) => api.revokeUserToken(user.id, id),
+		onSettled: () =>
+			client.invalidateQueries({ queryKey: ["user-tokens", user.id] }),
 	});
 	const link = reset.data
 		? `${window.location.origin}/#/reset/${reset.data.token}`
@@ -1555,9 +1592,17 @@ function Person({ user, me }: { user: AccountView; me: AccountView }) {
 								}
 							/>
 						)}
-						{(update.error ?? reset.error) != null && (
-							<Problem error={update.error ?? reset.error} />
+						{user.lastReset && (
+							<p className="text-xs text-dim">
+								{t("users.lastReset", {
+									name: user.lastReset.by,
+									date: date(user.lastReset.at),
+								})}
+							</p>
 						)}
+						{update.error && <Problem error={update.error} />}
+						{reset.error && <Problem error={reset.error} />}
+						{revoke.error && <Problem error={revoke.error} />}
 					</>
 				}
 			>
@@ -1569,14 +1614,6 @@ function Person({ user, me }: { user: AccountView; me: AccountView }) {
 								quota: bytes(user.storage.quotaBytes),
 							})}
 				</p>
-				{user.lastReset && (
-					<p className="text-xs text-dim">
-						{t("users.lastReset", {
-							name: user.lastReset.by,
-							date: date(user.lastReset.at),
-						})}
-					</p>
-				)}
 				{mayChange ? (
 					<>
 						<Terms
@@ -1617,8 +1654,12 @@ function Person({ user, me }: { user: AccountView; me: AccountView }) {
 										onConfirm={() => reset.mutate()}
 									/>
 								</div>
-								<Row title={t("users.tokens")}>
-									<PersonTokens userId={user.id} />
+								<Row heading="h4" title={t("users.tokens")}>
+									<PersonTokens
+										userId={user.id}
+										revoking={revoke.isPending}
+										revoke={(id) => revoke.mutate(id)}
+									/>
 								</Row>
 							</>
 						)}

@@ -234,12 +234,15 @@ function Choice<T extends string>({
 	value,
 	options,
 	disabled,
+	ready,
 	onChoose,
 }: {
 	label: string;
 	value: T;
 	options: { value: T; label: string; usable: boolean }[];
 	disabled: boolean;
+	/** Whether what each option needs is known yet. */
+	ready: boolean;
 	onChoose(value: T): void;
 }) {
 	const { t } = useI18n();
@@ -259,19 +262,24 @@ function Choice<T extends string>({
 	}));
 	const chosen = options.find((option) => option.value === value);
 	// The chosen one may need something too: it is said without opening.
-	const needs = chosen ? missing(chosen) : null;
+	const needs = chosen && ready ? missing(chosen) : null;
 	return (
 		<Setting
 			label={label}
 			htmlFor={id}
 			hint={
-				needs && <span className="text-warn">{needs.replace(/^·\s*/, "")}</span>
+				needs && (
+					<span id={`${id}-needs`} className="text-warn">
+						{needs.replace(/^·\s*/, "")}
+					</span>
+				)
 			}
 		>
 			<Select
 				items={items}
 				value={value}
-				disabled={disabled}
+				// Not disabled while saving: that would drop the keyboard's place.
+				readOnly={disabled}
 				onValueChange={(next: T | null) => {
 					const option = options.find((o) => o.value === next);
 					if (option) onChoose(option.value);
@@ -279,6 +287,7 @@ function Choice<T extends string>({
 			>
 				<SelectTrigger
 					id={id}
+					aria-describedby={needs ? `${id}-needs` : undefined}
 					className="min-w-0 max-w-full flex-1 basis-64 text-left whitespace-normal data-[size=default]:h-auto data-[size=default]:min-h-10 *:data-[slot=select-value]:line-clamp-none"
 				>
 					<SelectValue />
@@ -326,7 +335,14 @@ function Translation() {
 			void client.invalidateQueries({ queryKey: ["assistant-brain"] });
 		},
 	});
-	if (writers.length === 0) return null;
+	const failed = view.error ?? settings.error ?? providers.error;
+	if (writers.length === 0) {
+		return failed ? (
+			<p className="px-2 text-sm text-danger" role="alert">
+				{explain(failed)}
+			</p>
+		) : null;
+	}
 	const chosen = settings.data?.translateWith ?? "local";
 	const hasKey = (provider: string) =>
 		providers.data?.some((p) => p.id === provider && p.hasKey) ?? false;
@@ -375,6 +391,7 @@ function Translation() {
 					value={chosen}
 					options={options}
 					disabled={choose.isPending}
+					ready={providers.data != null}
 					onChoose={(value) => choose.mutate({ translateWith: value })}
 				/>
 				<Choice
@@ -382,6 +399,7 @@ function Translation() {
 					value={improveChosen}
 					options={improveOptions}
 					disabled={choose.isPending}
+					ready={providers.data != null}
 					onChoose={(value) => choose.mutate({ improveWith: value })}
 				/>
 				<Choice
@@ -389,9 +407,15 @@ function Translation() {
 					value={assistantChosen}
 					options={assistantOptions}
 					disabled={choose.isPending}
+					ready={providers.data != null}
 					onChoose={(value) => choose.mutate({ assistantWith: value })}
 				/>
 			</Group>
+			{failed && (
+				<p className="px-2 text-sm text-danger" role="alert">
+					{explain(failed)}
+				</p>
+			)}
 			{choose.error && (
 				<p className="px-2 text-sm text-danger" role="alert">
 					{explain(choose.error)}
@@ -676,6 +700,45 @@ function AgentPanel({
 	const limit = agent.policy?.spendLimitUsd;
 	const text = policy ? byHand(agent, policy) : "";
 
+	const buttons = (agent.canConnect || agent.canDisconnect) && (
+		<div className="mt-3 flex flex-wrap gap-2">
+			{agent.canConnect && !same && (
+				<Button
+					variant="aurora"
+					disabled={pending || !policy}
+					onClick={() => {
+						if (!policy) return;
+						if (agent.foreign && !asking) setAsked(agent.foreignId);
+						else if (asking) {
+							connect.mutate({ ...policy, replace: asked });
+						} else connect.mutate(policy);
+					}}
+				>
+					{asking
+						? t("settings.agentsReplace")
+						: agent.connected
+							? t("settings.agentsUpdate")
+							: t("settings.agentsConnectTo", { name })}
+				</Button>
+			)}
+			{asking && (
+				<Button variant="outline" onClick={() => setAsked(null)}>
+					{t("common.cancel")}
+				</Button>
+			)}
+			{agent.canDisconnect && (
+				<Button
+					variant="outline"
+					onClick={() => disconnect.mutate()}
+					disabled={pending}
+					className="text-dim hover:text-danger"
+				>
+					{t("settings.agentsDisconnect")}
+				</Button>
+			)}
+		</div>
+	);
+
 	return (
 		<Row
 			keepMounted
@@ -694,6 +757,18 @@ function AgentPanel({
 			}
 			always={
 				<>
+					{agent.foreign && !asking && (
+						<p className="text-sm text-dim">
+							{t("settings.agentsForeign", { name })}
+						</p>
+					)}
+					{asking && (
+						<p className="text-sm" role="alert">
+							{t("settings.agentsForeignReplace", { name })}
+						</p>
+					)}
+					{/* The question is answered where it is asked. */}
+					{asking && buttons}
 					{agent.problemCode && (
 						<p className="text-sm text-danger">
 							{agent.problemCode === "unreadable"
@@ -737,57 +812,10 @@ function AgentPanel({
 			}
 		>
 			<div className="flex min-w-0 flex-col *:first:mt-0">
-				{agent.foreign && !asking && (
-					<p className="mt-2 text-sm text-dim">
-						{t("settings.agentsForeign", { name })}
-					</p>
-				)}
-				{asking && (
-					<p className="mt-2 text-sm" role="alert">
-						{t("settings.agentsForeignReplace", { name })}
-					</p>
-				)}
 				{(agent.available || agent.id === "claude-code") && (
 					<PolicyFields choice={choice} />
 				)}
-				{(agent.canConnect || agent.canDisconnect) && (
-					<div className="mt-3 flex flex-wrap gap-2">
-						{agent.canConnect && !same && (
-							<Button
-								variant="aurora"
-								disabled={pending || !policy}
-								onClick={() => {
-									if (!policy) return;
-									if (agent.foreign && !asking) setAsked(agent.foreignId);
-									else if (asking) {
-										connect.mutate({ ...policy, replace: asked });
-									} else connect.mutate(policy);
-								}}
-							>
-								{asking
-									? t("settings.agentsReplace")
-									: agent.connected
-										? t("settings.agentsUpdate")
-										: t("settings.agentsConnectTo", { name })}
-							</Button>
-						)}
-						{asking && (
-							<Button variant="outline" onClick={() => setAsked(null)}>
-								{t("common.cancel")}
-							</Button>
-						)}
-						{agent.canDisconnect && (
-							<Button
-								variant="outline"
-								onClick={() => disconnect.mutate()}
-								disabled={pending}
-								className="text-dim hover:text-danger"
-							>
-								{t("settings.agentsDisconnect")}
-							</Button>
-						)}
-					</div>
-				)}
+				{!asking && buttons}
 				{byProgram && agent.present && !same && (
 					<p className="mt-3 text-sm text-dim">
 						{t("settings.agentsChangeByHand", { name })}
@@ -967,7 +995,7 @@ function Agents() {
 }
 
 /**
- * Settings > Use with other apps: where apps that speak OpenAI's or
+ * Settings > Other apps: where apps that speak OpenAI's or
  * AUTOMATIC1111's image API find Hatchlight, and whether they may spend.
  */
 function OtherApps() {
@@ -1377,7 +1405,7 @@ const expiryText = (t: I18n["t"], days: TokenExpiryDays) =>
 	days === null ? t("tokens.never") : t("tokens.days", { days });
 
 /**
- * Settings > Use with AI agents, on a server: tokens that let an agent use
+ * Settings > AI agents, on a server: tokens that let an agent use
  * Hatchlight as this person, within what each token allows.
  */
 export function AgentTokens() {

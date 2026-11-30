@@ -187,7 +187,7 @@ const STEPS: Record<ChapterId, Step[]> = {
 		{
 			id: "helpers",
 			to: href.settingsSection("helpers"),
-			targets: ["settings-choices", "settings-helpers"],
+			targets: ["settings-choices"],
 			text: (t) => ({
 				title: t("tour.cloud.helpers.title"),
 				body: t("tour.cloud.helpers.body"),

@@ -246,6 +246,11 @@ try {
 						.locator("li[id^=model-] [data-slot=collapsible-trigger]")
 						.first()
 						.waitFor({ state: "attached" });
+					// Agents are asked of the computer: they come last.
+					await page
+						.locator("[data-tour=settings-agents] [data-row]")
+						.nth(1)
+						.waitFor({ state: "attached" });
 					await openRows();
 					await check(`settings, ${section}`);
 				}

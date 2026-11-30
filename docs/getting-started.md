@@ -81,8 +81,8 @@ After that, Hatchlight offers a short **tour** that points at the parts of the
 app one at a time. It has three chapters: **The basics**, **Styles, LoRA and
 training** and **Cloud keys and server mode**. Open any of them again from
 **Tutorial** at the bottom of the sidebar, or start over from
-**Settings → General → Tutorial**. Use **←** and **→** to move between steps and **Esc**
-to leave.
+**Settings → General → Tutorial**. Use **←** and **→** to move between steps
+and **Esc** to leave.
 
 Models on your computer are free, and nothing you make leaves it. Cloud
 models are paid per picture or video, to the service that runs them (see
@@ -399,7 +399,7 @@ cloud: add a key for its service (see
 
 **The picture does not follow the prompt.** Try another model: each one
 draws in its own way, and some read prompts well only in English (see
-**Prompt translation** [above](#chat-and-advanced)). **Improve prompt** often
+**Settings > Helpers**, [above](#chat-and-advanced)). **Improve prompt** often
 helps too.
 
 **Where are my files?** See [Your data](../README.md#your-data).

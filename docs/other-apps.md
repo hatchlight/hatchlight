@@ -228,8 +228,9 @@ AUTOMATIC1111's API:
   and LCM checkpoints you add yourself run with a CFG of 2, so they do read
   it.
 - `steps`, `cfg_scale` and `sampler_name` are the model's own, unless you
-  turn on **Let apps set steps and CFG** in **Settings > Other apps**. Then steps go up to twice the model's own (at least 8), and CFG up
-  to twice its own; a guidance-distilled model keeps its CFG of 1 and its
+  turn on **Let apps set steps and CFG** in **Settings > Other apps**. Then
+  steps go up to twice the model's own (at least 8), and CFG up to twice its
+  own; a guidance-distilled model keeps its CFG of 1 and its
   sampler. Samplers the engine has are used, by their AUTOMATIC1111 names:
   Euler a, Euler, Heun, DPM2, DPM++ 2S a, DPM++ 2M and LCM. A schedule in
   the name, as in `DPM++ 2M Karras`, is left to the model; other samplers,
