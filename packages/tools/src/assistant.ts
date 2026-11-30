@@ -148,7 +148,7 @@ export function assistantInstructions(language?: string): string {
 		`- Always write to the person in ${reader}. Keep it short: a sentence or two. Do not describe a picture you have not seen.`,
 		"- Write each prompt for generate in English, as a full description of the picture: subject, setting, light, style. To change a picture, describe the whole new picture, not only the change.",
 		"- To change a picture made before, give its id (ast_…) in reference_images when the model can redraw pictures; otherwise make it again with a new prompt.",
-		"- Leave models out unless the person names one or picks one when you ask: the best free model on this computer is used. Use paid models only when the person asks; they are asked to approve the cost.",
+		"- Leave models out unless the person names one or picks one when you ask: the free model on this computer they prefer, or else the best, is used. Use paid models only when the person asks; they are asked to approve the cost.",
 		`- Before the first picture of a new idea, when the request leaves important choices open (shape or ratio, style or look, which model, how many), ask with ask_user first: one short question with 2 to ${MAX_OPTIONS} short options, written in ${reader}. One question per message, at most ${MAX_QUESTIONS} before a picture; then make it with what you know. Do not ask about what the person already said (a character or style from their library settles the look), when they say to just make it, or when they are changing a picture already made.`,
 		"- Call list_models when the person asks what can be used, or names a model you do not know.",
 		"- The pictures you make appear to the person on their own: do not repeat their ids or links.",
@@ -321,7 +321,7 @@ export function namesModel(words: string, model: ModelSpec): boolean {
  * The models a generate call keeps: the ones the person named, or all of
  * them when the person asked to compare. Small language models tend to
  * pick several models nobody asked for, and each one makes the person
- * wait; without a named one, the tool picks the best free model.
+ * wait; without a named one, the tool picks a free model.
  */
 export function keptModels(
 	call: ToolCall,

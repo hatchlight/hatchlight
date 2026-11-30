@@ -3,7 +3,12 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
-import { FakeProvider, type ModelSpec, nearestRatio } from "@hatchlight/core";
+import {
+	FakeProvider,
+	type ModelSpec,
+	nearestRatio,
+	ValidationError,
+} from "@hatchlight/core";
 import { picture, safetensors } from "@hatchlight/core/testing";
 import { samplerOf } from "./image-api";
 import { createApp, createRuntime } from "./index";
@@ -939,4 +944,281 @@ test("pictures uploaded for a turn that could not be made are removed", async ()
 		(await call("/v1/images/edits", { method: "POST", body: form })).status,
 	).toBe(200);
 	expect(await files()).toBeGreaterThan(before);
+});
+
+test("without a named model, the preferred one for the prompt is used", async () => {
+	const { call, post, runtime, fake, paid } = await setup();
+	// Stand in for models on this computer, whose ids a fake provider runs.
+	const models = runtime.service.listModels();
+	const asLocal = (
+		id: string,
+		more: Partial<ModelSpec["capabilities"]> = {},
+	) => {
+		const model = models.find((m) => m.id === "fake/beta") as ModelSpec;
+		return {
+			...model,
+			id: `local/${id}`,
+			providerId: "local",
+			providerModelId: id,
+			pricing: { usdPerOutput: 0 },
+			capabilities: { ...model.capabilities, ...more },
+		};
+	};
+	const redraws = { maxReferenceImages: 1, strength: 0.75, mask: 0.85 };
+	const local: ModelSpec[] = [
+		{
+			...asLocal("best", redraws),
+			profile: {
+				family: "Test",
+				name: "Best",
+				author: "Example",
+				quality: 3,
+				speed: 1,
+				text: false,
+				bestFor: [],
+			},
+		},
+		asLocal("any", { maxReferenceImages: 1 }),
+		asLocal("portrait"),
+	];
+	runtime.service.listModels = () => [...models, ...local];
+	const asked: string[][] = [];
+	runtime.service.createTurn = async (_ctx, input) => {
+		asked.push(input.modelIds);
+		throw new ValidationError("not in this test");
+	};
+	const used = async (path: string, body: unknown) => {
+		asked.length = 0;
+		await post(path, body);
+		return asked[0]?.[0];
+	};
+	const make = (prompt: string, model?: string) =>
+		used("/v1/images/generations", { prompt, model });
+	const put = async (change: unknown) =>
+		expect(
+			(
+				await call("/api/settings", {
+					method: "PUT",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify(change),
+				})
+			).status,
+		).toBe(200);
+
+	expect(await make("a fox")).toBe("local/best");
+	// Picked most in comparisons, it comes before the best on paper.
+	const ranking = runtime.service.ranking;
+	runtime.service.ranking = async () => ({
+		models: [
+			{
+				modelId: "local/portrait",
+				few: false,
+				name: "portrait",
+				media: "image",
+				comparisons: 9,
+				wins: 9,
+				winRate: 1,
+				score: 0.7,
+				msPerOutput: null,
+				usdPerOutput: 0,
+				exampleAssetId: null,
+			},
+		],
+		comparisons: 9,
+		minComparisons: 5,
+	});
+	expect(await make("a fox")).toBe("local/portrait");
+	runtime.service.ranking = async () => {
+		throw new Error("not now");
+	};
+	expect(await make("a fox")).toBe("local/best");
+	runtime.service.ranking = ranking;
+
+	await put({
+		preferredModels: { any: "local/any", portrait: "local/portrait" },
+	});
+	expect(await make("a fox", "dall-e-3")).toBe("local/any");
+	expect(await make("a portrait")).toBe("local/portrait");
+	expect(await used("/sdapi/v1/txt2img", { prompt: "a portrait" })).toBe(
+		"local/portrait",
+	);
+	// What a tag names is not what the prompt asks for.
+	expect(await make("a fox <lora:portrait_xl:0.8>")).toBe("local/any");
+	expect(await (await call("/sdapi/v1/options")).json()).toMatchObject({
+		sd_model_checkpoint: "local/any",
+	});
+
+	// The preferred one that cannot do the job is passed over.
+	const init = Buffer.from(picture(8, 4)).toString("base64");
+	const edit = { prompt: "a portrait", init_images: [init] };
+	expect(await used("/sdapi/v1/img2img", edit)).toBe("local/any");
+	expect(await used("/sdapi/v1/img2img", { ...edit, mask: init })).toBe(
+		"local/best",
+	);
+
+	// A model named, or chosen for other apps, comes first.
+	expect(await make("a portrait", "fake/beta")).toBe("fake/beta");
+	await put({ otherAppsModel: "fake/alpha" });
+	expect(await make("a portrait")).toBe("fake/alpha");
+	await put({ otherAppsModel: null });
+
+	// A paid one stored by other means is never used unnamed.
+	await runtime.settings.set(
+		{ userId: "local" },
+		{ preferredModels: { any: "paid/alpha", portrait: "local/gone" } },
+	);
+	await call("/api/providers/paid/key", {
+		method: "PUT",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({ key: "k" }),
+	});
+	await put({ otherAppsPaid: true });
+	expect(await make("a portrait")).toBe("local/best");
+	expect(fake.submitted).toEqual([]);
+	expect(paid.submitted).toEqual([]);
+});
+
+test("without a named model, a character is made with one that can use it", async () => {
+	const { call, post, runtime, fake } = await setup();
+	const me = { userId: "local" };
+	const [, beta] = runtime.service.listModels() as [ModelSpec, ModelSpec];
+	const local = (
+		id: string,
+		more: Partial<ModelSpec["capabilities"]>,
+		quality: 1 | 3 = 1,
+	): ModelSpec => ({
+		...beta,
+		id: `local/${id}`,
+		providerId: "local",
+		providerModelId: id,
+		pricing: { usdPerOutput: 0 },
+		profile: {
+			family: id,
+			name: id,
+			author: "Example",
+			quality,
+			speed: 1,
+			text: false,
+			bestFor: [],
+		},
+		capabilities: { ...beta.capabilities, ...more },
+	});
+	const redraws = { maxReferenceImages: 1, strength: 0.75, mask: 0.85 };
+	const best = local("best", redraws, 3);
+	const follows = local("follows", { maxReferenceImages: 2 });
+	const sdxl = local("sdxl", { ...redraws, loraBase: "sdxl" });
+	let offered = [best, follows, sdxl];
+	const all = runtime.service.listModels();
+	runtime.service.listModels = () => [...all, ...offered];
+	const added = await call("/api/loras?name=rexy.safetensors", {
+		method: "POST",
+		body: safetensors(["lora_unet_input_blocks_4_1_proj_in.alpha"], {}),
+	});
+	expect(added.status).toBe(201);
+	const pictureId = (await runtime.service.uploadAsset(me, picture(8, 8))).id;
+	const fields = { kind: "character" as const, pictureIds: [pictureId] };
+	await runtime.service.saveLibraryEntry(me, { ...fields, name: "Rex" });
+	await runtime.service.saveLibraryEntry(me, {
+		...fields,
+		name: "Lora",
+		loras: [{ id: "rexy", weight: 1, trigger: null }],
+	});
+	await runtime.service.saveLibraryEntry(me, {
+		kind: "style",
+		name: "Ink",
+		prompt: "ink",
+	});
+	const { createTurn, ranking } = runtime.service;
+	const asked: string[][] = [];
+	runtime.service.createTurn = async (_ctx, input) => {
+		asked.push(input.modelIds);
+		throw new ValidationError("not in this test");
+	};
+	const used = async (body: object, path = "/sdapi/v1/txt2img") => {
+		asked.length = 0;
+		await post(path, body);
+		return asked[0]?.[0];
+	};
+	const make = (prompt: string) => used({ prompt });
+	const prefer = (any: string | null) =>
+		runtime.settings.set(me, { preferredModels: { any } });
+	const rank = (modelId: string) => {
+		runtime.service.ranking = async () => ({
+			models: [{ modelId, few: false, winRate: 1 } as never],
+			comparisons: 9,
+			minComparisons: 5,
+		});
+	};
+
+	expect(await make("<character:Rex> asleep")).toBe("local/follows");
+	rank("local/best");
+	expect(await make("<character:Rex> asleep")).toBe("local/follows");
+	await prefer("local/best");
+	expect(await make("<character:Rex> asleep")).toBe("local/follows");
+	expect(
+		await used(
+			{ prompt: "<character:rex> asleep", model: "dall-e-3" },
+			"/v1/images/generations",
+		),
+	).toBe("local/follows");
+	// One that takes its LoRA is accepted by the server, and so preferred.
+	await prefer("local/sdxl");
+	expect(await make("<character:Lora> asleep")).toBe("local/sdxl");
+	expect(await make("<character:Rex> asleep")).toBe("local/follows");
+	offered = [best, sdxl];
+	await prefer("local/best");
+	expect(await make("<character:Lora> asleep")).toBe("local/sdxl");
+
+	// A mask marks the one picture given: no character's may join it.
+	const init = Buffer.from(picture(8, 8)).toString("base64");
+	const masked = (name: string) =>
+		used(
+			{ prompt: `<character:${name}>`, init_images: [init], mask: init },
+			"/sdapi/v1/img2img",
+		);
+	const masks = local("masks", { maxReferenceImages: 2, mask: 0.85 });
+	offered = [best, masks, follows, sdxl];
+	await prefer("local/masks");
+	expect(await masked("Lora")).toBe("local/sdxl");
+	await prefer("local/follows");
+	expect(await masked("Lora")).toBe("local/sdxl");
+
+	// A style alone changes nothing, nor does GET options.
+	await prefer("local/best");
+	expect(await make("a fox <style:Ink>")).toBe("local/best");
+	expect(await (await call("/sdapi/v1/options")).json()).toMatchObject({
+		sd_model_checkpoint: "local/best",
+	});
+	// A model named, or chosen for other apps, comes first, whatever it can.
+	expect(
+		await used({
+			prompt: "<character:Rex>",
+			override_settings: { sd_model_checkpoint: "local/best" },
+		}),
+	).toBe("local/best");
+	await runtime.settings.set(me, { otherAppsModel: "fake/beta" });
+	expect(await make("<character:Rex>")).toBe("fake/beta");
+	await runtime.settings.set(me, { otherAppsModel: null });
+
+	// No character of that name, someone else's, or one that nothing can use.
+	const bia = { userId: "bia" };
+	await runtime.service.saveLibraryEntry(bia, {
+		kind: "character",
+		name: "Secret",
+		prompt: "a spy",
+	});
+	const refused = async (name: string) => {
+		const answer = await post("/sdapi/v1/txt2img", {
+			prompt: `<character:${name}>`,
+		});
+		return [answer.status, ((await answer.json()) as { error: string }).error];
+	};
+	for (const name of ["Nobody", "Secret", "Ink"]) {
+		expect(await refused(name)).toEqual([404, "libraryEntryNotFound"]);
+	}
+	runtime.service.createTurn = createTurn;
+	runtime.service.ranking = ranking;
+	offered = [best];
+	expect(await refused("Rex")).toEqual([400, "unknownModel"]);
+	expect(fake.submitted).toEqual([]);
 });

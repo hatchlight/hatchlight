@@ -77,3 +77,14 @@ test("stopping the stream ends it quietly", async () => {
 	stop.abort();
 	await expect(reading).resolves.toBeUndefined();
 });
+
+test("the LoRAs installed are asked of the server", async () => {
+	const asked: string[] = [];
+	const loras = [{ id: "rexy", base: "sdxl" }];
+	const client = new HatchlightClient("http://127.0.0.1:1", async (url) => {
+		asked.push(url);
+		return Response.json(loras);
+	});
+	expect(await client.loras()).toEqual(loras as never);
+	expect(asked).toEqual(["http://127.0.0.1:1/api/loras"]);
+});

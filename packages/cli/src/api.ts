@@ -11,6 +11,8 @@ import type {
 	LocalModelsView,
 	LoraInfo,
 	ModelFolder,
+	Settings,
+	SettingsChange,
 	TrainerStatus,
 	TrainingView,
 } from "@hatchlight/core/types";
@@ -53,6 +55,9 @@ export class Api extends HatchlightClient {
 	removeKey = (provider: string) =>
 		this.send("DELETE", `/api/providers/${encodeURIComponent(provider)}/key`);
 
+	setSettings = (change: SettingsChange) =>
+		this.send<Settings>("PUT", "/api/settings", change);
+
 	localModels = () => this.request<LocalModelsView>("/api/local-models");
 	install = (id: string, variant?: string) =>
 		this.send(
@@ -65,7 +70,6 @@ export class Api extends HatchlightClient {
 	uninstall = (id: string) =>
 		this.send("DELETE", `/api/local-models/${encodeURIComponent(id)}`);
 
-	loras = () => this.request<LoraInfo[]>("/api/loras");
 	addLora = (name: string, data: Uint8Array) =>
 		this.request<LoraInfo>(`/api/loras?${new URLSearchParams({ name })}`, {
 			method: "POST",

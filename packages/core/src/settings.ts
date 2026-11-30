@@ -3,7 +3,9 @@ import { dirname } from "node:path";
 import {
 	isImproveWith,
 	isTranslateWith,
+	PREFERENCE_KINDS,
 	type Settings,
+	type SettingsChange,
 	type UserContext,
 } from "./types";
 
@@ -18,11 +20,24 @@ export const DEFAULT_SETTINGS: Settings = {
 	blindPicks: false,
 	writerModel: null,
 	eyesModel: null,
+	preferredModels: {},
 };
 
 export interface SettingsStore {
 	get(ctx: UserContext): Promise<Settings>;
-	set(ctx: UserContext, change: Partial<Settings>): Promise<Settings>;
+	set(ctx: UserContext, change: SettingsChange): Promise<Settings>;
+}
+
+/** The preferred models in what a file holds: kinds and ids only. */
+function preferredModelsIn(value: unknown): Settings["preferredModels"] {
+	const found: Settings["preferredModels"] = {};
+	if (!value || typeof value !== "object") return found;
+	for (const kind of PREFERENCE_KINDS) {
+		if (!Object.hasOwn(value, kind)) continue;
+		const id = (value as Record<string, unknown>)[kind];
+		if (typeof id === "string" && id) found[kind] = id;
+	}
+	return found;
 }
 
 type SettingsFile = Record<string, Partial<Settings>>;
@@ -63,13 +78,23 @@ export class FileSettingsStore implements SettingsStore {
 			writerModel:
 				typeof mine.writerModel === "string" ? mine.writerModel : null,
 			eyesModel: typeof mine.eyesModel === "string" ? mine.eyesModel : null,
+			preferredModels: preferredModelsIn(mine.preferredModels),
 		};
 	}
 
-	set(ctx: UserContext, change: Partial<Settings>): Promise<Settings> {
+	set(ctx: UserContext, change: SettingsChange): Promise<Settings> {
 		const next = this.pending.then(async () => {
 			const data = await this.read();
-			data[ctx.userId] = { ...data[ctx.userId], ...change };
+			const { preferredModels, ...rest } = change;
+			const mine = { ...data[ctx.userId], ...rest };
+			if (preferredModels) {
+				// One kind at a time, so changes made at once are all kept.
+				mine.preferredModels = preferredModelsIn({
+					...preferredModelsIn(mine.preferredModels),
+					...preferredModels,
+				});
+			}
+			data[ctx.userId] = mine;
 			await mkdir(dirname(this.path), { recursive: true });
 			// Written aside and renamed, so a crash cannot leave it half written.
 			const tmp = `${this.path}.${crypto.randomUUID()}.tmp`;

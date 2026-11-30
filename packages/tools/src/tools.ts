@@ -1,7 +1,12 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { blindLetter, blindOrder, namesHidden } from "@hatchlight/core/blind";
-import { findLibraryEntry, libraryModel } from "@hatchlight/core/library";
+import {
+	canUseCharacter,
+	findLibraryEntry,
+	followsPictures,
+	libraryModel,
+} from "@hatchlight/core/library";
 import { promptKinds } from "@hatchlight/core/ranking";
 import {
 	CONSISTENT_SCORE,
@@ -18,6 +23,7 @@ import {
 	type PromptKind,
 	RANKING_PERIODS,
 	type Ranking,
+	type Settings,
 	type TurnView,
 } from "@hatchlight/core/types";
 import { z } from "zod";
@@ -219,8 +225,8 @@ export interface GuideAsk {
 }
 
 /**
- * The model used when the agent names none: the best free picture model on
- * this computer that can take `references` pictures, the faster of equals.
+ * The best free picture model on this computer that can take `references`
+ * pictures, the faster of equals: the default where nothing is preferred.
  * The first listed is not the best.
  */
 export function bestLocalModel(
@@ -229,13 +235,28 @@ export function bestLocalModel(
 	/** A guide picture it must follow. */
 	guide?: GuideAsk,
 ): ModelSpec | undefined {
-	return models
-		.filter((m) => fitsByDefault(m, references, guide))
-		.toSorted(
-			(a, b) =>
-				(b.profile?.quality ?? 0) - (a.profile?.quality ?? 0) ||
-				(b.profile?.speed ?? 0) - (a.profile?.speed ?? 0),
-		)[0];
+	return bestOf(models.filter((m) => fitsByDefault(m, references, guide)));
+}
+
+/** The best of these, the faster of equals. */
+function bestOf(models: ModelSpec[]): ModelSpec | undefined {
+	return models.toSorted(
+		(a, b) =>
+			(b.profile?.quality ?? 0) - (a.profile?.quality ?? 0) ||
+			(b.profile?.speed ?? 0) - (a.profile?.speed ?? 0),
+	)[0];
+}
+
+/**
+ * Whether a person may prefer a model: one on this computer that makes
+ * pictures, so a preference never spends.
+ */
+export function canBePreferred(model: ModelSpec): boolean {
+	return (
+		isLocal(model) &&
+		model.media === "image" &&
+		model.capabilities.upscale == null
+	);
 }
 
 /** A free picture model on this computer that can take `references` pictures. */
@@ -246,9 +267,7 @@ function fitsByDefault(
 	guide?: GuideAsk,
 ): boolean {
 	return (
-		isLocal(model) &&
-		model.media === "image" &&
-		model.capabilities.upscale == null &&
+		canBePreferred(model) &&
 		(references > 0
 			? model.capabilities.maxReferenceImages >= references
 			: model.operations.includes("generate")) &&
@@ -279,6 +298,97 @@ export async function preferredModel(
 		if (top) return byId.get(top.modelId) ?? null;
 	}
 	return null;
+}
+
+/** What a generation that names no model asks of the one used. */
+export interface DefaultAsk {
+	prompt: string;
+	/** How many pictures the person gave. */
+	references: number;
+	/** A guide picture it must follow. */
+	guide?: GuideAsk;
+}
+
+/** Where what the person prefers is read from. */
+type Preferences = {
+	settings?(): Promise<Partial<Settings>>;
+	ranking?: Reel["ranking"];
+};
+
+/**
+ * The model used when nothing names one, the same wherever pictures are
+ * asked for: the one the person said to use for a kind the prompt is of, or
+ * for any prompt; else the one they picked most in comparisons; else the
+ * best on paper. One that does not fit is passed over, and so is a source
+ * that cannot be read.
+ */
+export function defaultModel(
+	reel: Preferences,
+	models: ModelSpec[],
+	ask: DefaultAsk,
+): Promise<ModelSpec | undefined> {
+	const { references, guide } = ask;
+	const fits = models.filter((m) => fitsByDefault(m, references, guide));
+	return preferredAmong(reel, fits, fits, ask);
+}
+
+/**
+ * The one the person said to use among `sayable`, else the one they picked
+ * most, or the best, among `fits`.
+ */
+async function preferredAmong(
+	reel: Preferences,
+	sayable: ModelSpec[],
+	fits: ModelSpec[],
+	{ prompt, references }: DefaultAsk,
+): Promise<ModelSpec | undefined> {
+	const said = (await reel.settings?.().catch(() => null))?.preferredModels;
+	for (const kind of [...promptKinds(prompt, references), "any"] as const) {
+		const model = sayable.find((m) => m.id === said?.[kind]);
+		if (model) return model;
+	}
+	return (await preferredModel(reel, fits, prompt, references)) ?? bestOf(fits);
+}
+
+/**
+ * `defaultModel` for a generation that may have a character. Its model is
+ * the one the person said to use, if it can use the character; else one that
+ * follows the character's pictures, else one that can use it in another way,
+ * else any that fits: the server then says it cannot be used.
+ */
+export async function defaultModelFor(
+	reel: Preferences & Pick<Reel, "loras">,
+	models: ModelSpec[],
+	ask: Omit<DefaultAsk, "references"> & {
+		/** The pictures the person gave. */
+		references: readonly string[];
+		character?: LibraryEntry;
+		/** A mask marks the one picture given: no other may join it. */
+		masked?: boolean;
+	},
+): Promise<ModelSpec | undefined> {
+	const { character, guide, masked, references: own } = ask;
+	const given = { ...ask, references: own.length };
+	if (!character) return defaultModel(reel, models, given);
+	const installed =
+		character.loras.length > 0
+			? await reel.loras?.().catch(() => null)
+			: undefined;
+	const loras = new Map((installed ?? []).map((lora) => [lora.id, lora]));
+	const fitting = (references: number) =>
+		models.filter((m) => fitsByDefault(m, references, guide));
+	const fits = fitting(own.length);
+	const pictured =
+		character.pictureIds.length > 0 && !masked ? fitting(own.length + 1) : [];
+	const follow = pictured.filter((m) => followsPictures(m.capabilities));
+	const usable = fits.filter((m) =>
+		canUseCharacter(m.capabilities, character, own, loras, masked),
+	);
+	const candidates =
+		[follow, usable, fits, pictured].find((some) => some.length > 0) ?? [];
+	// The character's pictures are no edit: the kind is told by what the
+	// person gave, as the ranking tells it.
+	return preferredAmong(reel, [...follow, ...usable], candidates, given);
 }
 
 /** A character or style in a line an agent can read. */
@@ -626,7 +736,7 @@ export function createTools(reel: Reel, options: ToolsOptions): Tool[] {
 		tool({
 			name: "generate",
 			title: "Make pictures or videos",
-			description: `Makes pictures or videos from a prompt, waits for them, and returns small previews with their ids. Give several models to compare them on the same prompt. Give reference_images to redraw, edit or animate a picture: ${options.files ? "ids from earlier results (ast_…) or paths of image files" : "ids from earlier results (ast_…)"}. Give guide_image to make a new picture follow another's outlines, pose or depth, with a model that follows a guide picture. Pass session_id to keep iterating in the same session. Without models, the best free local model that fits is used.`,
+			description: `Makes pictures or videos from a prompt, waits for them, and returns small previews with their ids. Give several models to compare them on the same prompt. Give reference_images to redraw, edit or animate a picture: ${options.files ? "ids from earlier results (ast_…) or paths of image files" : "ids from earlier results (ast_…)"}. Give guide_image to make a new picture follow another's outlines, pose or depth, with a model that follows a guide picture. Pass session_id to keep iterating in the same session. Without models, the free local model the user prefers, or else the best that fits, is used.`,
 			input: {
 				prompt: z.string().min(1).describe("What to make, or what to change."),
 				models: z
@@ -755,19 +865,12 @@ export function createTools(reel: Reel, options: ToolsOptions): Tool[] {
 					note = `${by?.name} prefers ${preferred.name} (${preferred.id}), which is paid: name it in models to use it. Without it, a free local model is used.`;
 				}
 				if (ids.length === 0) {
-					// What the person picked most in comparisons, else the best on
-					// paper; for a character's pictures, one that follows them first.
-					const pick = async (references: number) =>
-						(await preferredModel(
-							reel,
-							models.filter((m) => fitsByDefault(m, references, guide)),
-							args.prompt,
-							references,
-						)) ?? bestLocalModel(models, references, guide);
-					const fit =
-						(character?.pictureIds.length
-							? await pick(given.length + 1)
-							: undefined) ?? (await pick(given.length));
+					const fit = await defaultModelFor(reel, models, {
+						prompt: args.prompt,
+						references: given,
+						guide,
+						character: character ?? undefined,
+					});
 					if (!fit) {
 						return failure(
 							(note ? `${note}\n` : "") +

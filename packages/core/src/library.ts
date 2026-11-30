@@ -139,6 +139,46 @@ const has = (text: string, words: string) =>
 const NUMBERED =
 	/(?<![\p{L}])(pictures?|images?|imagens?|imagem|photos?|fotos?)\s+\d/iu;
 
+/** How many pictures may join the person's own, for a model to follow. */
+function pictureRoom(
+	caps: ModelCapabilities,
+	own: readonly string[],
+	masked: boolean,
+): number {
+	// A mask marks the one picture given: nothing may join it.
+	return followsPictures(caps) && !masked
+		? Math.max(0, caps.maxReferenceImages - own.length)
+		: 0;
+}
+
+/** Whether a model takes a LoRA. `loras` are the ones installed, by id. */
+const takesLora = (
+	caps: ModelCapabilities,
+	id: string,
+	loras: ReadonlyMap<string, LoraInfo>,
+) => caps.loraBase != null && loras.get(id)?.base === caps.loraBase;
+
+/**
+ * Whether a model can use a character: its pictures, its LoRAs, or only its
+ * words when it has neither. A picture of it among the person's own counts,
+ * even for a model that redraws.
+ */
+export function canUseCharacter(
+	caps: ModelCapabilities,
+	character: Pick<LibraryEntry, "pictureIds" | "loras">,
+	own: readonly string[],
+	loras: ReadonlyMap<string, LoraInfo>,
+	masked = false,
+): boolean {
+	const { pictureIds } = character;
+	return (
+		(pictureIds.length === 0 && character.loras.length === 0) ||
+		(pictureIds.length > 0 && pictureRoom(caps, own, masked) > 0) ||
+		pictureIds.some((id) => own.includes(id)) ||
+		character.loras.some((l) => takesLora(caps, l.id, loras))
+	);
+}
+
 /**
  * Adds a character and a style to what one model is asked, as far as that
  * model can take them:
@@ -164,11 +204,8 @@ export function applyLibrary(
 	if (!character && !style) return params;
 	const caps = model.capabilities;
 	const own = params.referenceAssetIds;
-	// A mask marks the one picture given: nothing may join it.
-	const room =
-		followsPictures(caps) && params.maskAssetId == null
-			? Math.max(0, caps.maxReferenceImages - own.length)
-			: 0;
+	const masked = params.maskAssetId != null;
+	const room = pictureRoom(caps, own, masked);
 	const added: string[] = [];
 	for (const id of [
 		...(character?.pictureIds ?? []),
@@ -179,8 +216,7 @@ export function applyLibrary(
 	}
 	const references = [...added, ...own];
 
-	const fits = (id: string) =>
-		caps.loraBase != null && loras.get(id)?.base === caps.loraBase;
+	const fits = (id: string) => takesLora(caps, id, loras);
 	const theirs = [...(character?.loras ?? []), ...(style?.loras ?? [])].filter(
 		(l) => fits(l.id),
 	);
@@ -207,12 +243,7 @@ export function applyLibrary(
 				return at >= 0 ? [at + 1] : [];
 			})
 		: [];
-	if (
-		character &&
-		seen.length === 0 &&
-		!character.loras.some((l) => fits(l.id)) &&
-		(character.pictureIds.length > 0 || character.loras.length > 0)
-	) {
+	if (character && !canUseCharacter(caps, character, own, loras, masked)) {
 		throw new ValidationError(
 			`${model.name} can use neither the pictures nor the LoRAs of ${character.name}`,
 			"characterNotUsable",

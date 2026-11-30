@@ -8,6 +8,7 @@ import {
 	IMPROVE_WITH,
 	isDemoSize,
 	isImproveWith,
+	isPreferenceKind,
 	isTranslateWith,
 	type JobEngine,
 	type KeySource,
@@ -21,6 +22,7 @@ import {
 	mayUsePaid,
 	NotFoundError,
 	type PaidRefusal,
+	PREFERENCE_KINDS,
 	PROMPT_KINDS,
 	type PromptKind,
 	paidError,
@@ -28,6 +30,7 @@ import {
 	type RankingPeriod,
 	type ReelService,
 	SERVER_KEYS,
+	type SettingsChange,
 	type SettingsStore,
 	type SqliteVisitors,
 	TRANSLATE_WITH,
@@ -38,7 +41,7 @@ import {
 	type UserContext,
 	ValidationError,
 } from "@hatchlight/core";
-import type { Assistant } from "@hatchlight/tools";
+import { type Assistant, canBePreferred } from "@hatchlight/tools";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
@@ -1305,8 +1308,38 @@ export function createApp(options: AppOptions): Hono {
 			}
 			chosenModels[field] = id as string | null;
 		}
+		const preferred = body.preferredModels;
+		const preferredModels: SettingsChange["preferredModels"] = {};
+		if (preferred !== undefined) {
+			if (
+				!preferred ||
+				typeof preferred !== "object" ||
+				Array.isArray(preferred)
+			) {
+				throw new ValidationError(
+					"preferredModels must be an object of models by kind of prompt",
+				);
+			}
+			for (const [kind, id] of Object.entries(preferred)) {
+				if (!isPreferenceKind(kind)) {
+					throw new ValidationError(
+						`preferredModels takes these kinds: ${PREFERENCE_KINDS.join(", ")}`,
+					);
+				}
+				if (
+					id !== null &&
+					!service.listModels().some((m) => m.id === id && canBePreferred(m))
+				) {
+					throw new ValidationError(
+						`preferredModels.${kind} must be the id of an image model on this computer, or null`,
+					);
+				}
+				preferredModels[kind] = id;
+			}
+		}
 		return c.json(
 			await options.settings.set(user(c), {
+				...(preferred !== undefined && { preferredModels }),
 				...(typeof body.blindPicks === "boolean" && {
 					blindPicks: body.blindPicks,
 				}),

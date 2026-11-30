@@ -5,6 +5,7 @@ import type {
 	CreateTurnInput,
 	GalleryItem,
 	LibraryEntry,
+	LoraInfo,
 	ModelSpec,
 	ProviderStatus,
 	Ranking,
@@ -37,6 +38,8 @@ export interface Reel {
 	ranking?(query: RankingQuery): Promise<Ranking>;
 	/** The person's characters and styles, where kept. */
 	library?(): Promise<LibraryEntry[]>;
+	/** The LoRAs installed, where known. */
+	loras?(): Promise<LoraInfo[]>;
 	/** The person's choices, such as hiding model names until a pick. */
 	settings?(): Promise<Settings>;
 	/** Whether a picture shows the same character as pictures of it. */

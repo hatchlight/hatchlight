@@ -33,6 +33,7 @@ describe("settings", () => {
 			blindPicks: false,
 			writerModel: null,
 			eyesModel: null,
+			preferredModels: {},
 		});
 	});
 
@@ -48,6 +49,7 @@ describe("settings", () => {
 			blindPicks: false,
 			writerModel: null,
 			eyesModel: null,
+			preferredModels: {},
 		});
 		expect(await settings.set(ana, { improveWith: "local" })).toEqual({
 			translateWith: "openai",
@@ -59,6 +61,7 @@ describe("settings", () => {
 			blindPicks: false,
 			writerModel: null,
 			eyesModel: null,
+			preferredModels: {},
 		});
 		expect(await settings.get(bia)).toEqual({
 			translateWith: "local",
@@ -70,6 +73,7 @@ describe("settings", () => {
 			blindPicks: false,
 			writerModel: null,
 			eyesModel: null,
+			preferredModels: {},
 		});
 		expect(await new FileSettingsStore(path).get(ana)).toEqual({
 			translateWith: "openai",
@@ -81,6 +85,7 @@ describe("settings", () => {
 			blindPicks: false,
 			writerModel: null,
 			eyesModel: null,
+			preferredModels: {},
 		});
 	});
 
@@ -102,6 +107,7 @@ describe("settings", () => {
 			blindPicks: false,
 			writerModel: null,
 			eyesModel: null,
+			preferredModels: {},
 		});
 		await writeFile(path, "not json");
 		expect(await new FileSettingsStore(path).get(ana)).toEqual({
@@ -114,6 +120,7 @@ describe("settings", () => {
 			blindPicks: false,
 			writerModel: null,
 			eyesModel: null,
+			preferredModels: {},
 		});
 	});
 
@@ -197,5 +204,61 @@ describe("the language models chosen for this computer", () => {
 			chooseLocalModel(eyes, "flux-2-klein-4b", installed("qwen3-vl-4b")),
 		).toBe("qwen3-vl-4b");
 		expect(chooseLocalModel(eyes, "qwen3-vl-4b", installed())).toBeNull();
+	});
+});
+
+describe("the preferred models", () => {
+	test("change one kind at a time, and null clears one", async () => {
+		const { settings, path } = await store();
+		await settings.set(ana, {
+			preferredModels: { any: "local/a", portrait: "local/b" },
+		});
+		expect(
+			(await settings.set(ana, { preferredModels: { text: "local/c" } }))
+				.preferredModels,
+		).toEqual({ any: "local/a", portrait: "local/b", text: "local/c" });
+		await settings.set(ana, { preferredModels: { any: null } });
+		// A change to something else keeps them.
+		await settings.set(ana, { blindPicks: true });
+		expect(
+			(await new FileSettingsStore(path).get(ana)).preferredModels,
+		).toEqual({ portrait: "local/b", text: "local/c" });
+		expect((await settings.get(bia)).preferredModels).toEqual({});
+	});
+
+	test("set at once are all kept", async () => {
+		const { settings } = await store();
+		await Promise.all([
+			settings.set(ana, { preferredModels: { any: "local/a" } }),
+			settings.set(ana, { preferredModels: { photo: "local/b" } }),
+			settings.set(ana, { preferredModels: { text: "local/c" } }),
+		]);
+		expect((await settings.get(ana)).preferredModels).toEqual({
+			any: "local/a",
+			photo: "local/b",
+			text: "local/c",
+		});
+	});
+
+	test("read only kinds Hatchlight knows, and ids", async () => {
+		const { settings, path } = await store();
+		const reads = async (preferredModels: string) => {
+			await writeFile(path, `{"ana":{"preferredModels":${preferredModels}}}`);
+			return (await settings.get(ana)).preferredModels;
+		};
+		expect(
+			await reads(
+				'{"any":"local/a","photo":4,"text":null,"product":"","cats":"local/b","__proto__":{"portrait":"local/c"}}',
+			),
+		).toEqual({ any: "local/a" });
+		for (const value of ["null", "3", '"local/a"', '["local/a"]']) {
+			expect(await reads(value)).toEqual({});
+		}
+		// Nor does a change carry over what is not one.
+		await reads('{"any":"local/a","cats":"local/b","photo":4}');
+		expect(
+			(await settings.set(ana, { preferredModels: { text: "local/c" } }))
+				.preferredModels,
+		).toEqual({ any: "local/a", text: "local/c" });
 	});
 });
