@@ -475,7 +475,7 @@ export function Assistant({ sessionId, addReference }: Props) {
 						<p className="rounded-[18px] border border-line bg-panel p-4 text-sm leading-relaxed text-soft">
 							{t("assistant.noBrain")}{" "}
 							<a
-								href={href.settings}
+								href={href.settingsSection("helpers")}
 								className="rounded-sm text-gold underline decoration-gold/40 underline-offset-2 outline-none hover:decoration-gold focus-visible:ring-3 focus-visible:ring-ring/50"
 							>
 								{t("nav.settings")}

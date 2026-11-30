@@ -12,9 +12,10 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { Logo } from "@/components/Logo";
+import { Row, Setting } from "@/components/row";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,7 +38,7 @@ import {
 } from "./api";
 import { DemoGate } from "./Demo";
 import { type I18n, useI18n } from "./i18n";
-import { Bar, ConfirmButton, LABEL, SECTION } from "./Training";
+import { Bar, ConfirmButton, SECTION } from "./Training";
 import { TokenFacts } from "./tokens";
 
 const MIN_PASSWORD = 10;
@@ -95,9 +96,6 @@ const reload = () => {
 /** A text field tall enough to touch. */
 const FIELD = "h-10";
 /** A panel inside a section: one form, one list. */
-const PANEL = "rounded-xl border border-line bg-bg/60 p-4";
-/** The small heading of a panel. */
-const PANEL_TITLE = "font-medium";
 
 const inviteToken = (hash: string) =>
 	/^#\/invite\/([\w-]+)$/.exec(hash)?.[1] ?? null;
@@ -804,16 +802,6 @@ export function AccountMenu({ className }: { className: string }) {
 	);
 }
 
-/** The top of a Settings section: its label and what it is for. */
-function SectionHeader({ title, intro }: { title: string; intro: string }) {
-	return (
-		<CardHeader className="flex flex-col gap-2">
-			<h2 className={LABEL}>{title}</h2>
-			<p className="max-w-2xl text-sm leading-relaxed text-dim">{intro}</p>
-		</CardHeader>
-	);
-}
-
 /** Settings > Account: password, two-step sign-in, and where one is signed in. */
 export function AccountSettings() {
 	const account = useAccount();
@@ -821,41 +809,38 @@ export function AccountSettings() {
 	if (!account) return null;
 	const { usedBytes, quotaBytes } = account.storage;
 	return (
-		<Card className={SECTION}>
-			<SectionHeader
-				title={t("account.title")}
-				intro={t("account.signedInAs", { name: account.username })}
-			/>
-			<CardContent className="flex flex-col gap-3">
-				<div className={cn(PANEL, "flex flex-col gap-3")}>
-					<h3 className={PANEL_TITLE}>{t("account.storageTitle")}</h3>
-					<p className="text-sm text-dim">
-						{quotaBytes == null
-							? t("account.storage", { used: bytes(usedBytes) })
-							: t("account.storageOf", {
-									used: bytes(usedBytes),
-									quota: bytes(quotaBytes),
-								})}
-					</p>
-					{quotaBytes != null && quotaBytes > 0 && (
+		<div>
+			<Setting
+				label={t("account.storageTitle")}
+				hint={
+					quotaBytes == null
+						? t("account.storage", { used: bytes(usedBytes) })
+						: t("account.storageOf", {
+								used: bytes(usedBytes),
+								quota: bytes(quotaBytes),
+							})
+				}
+			>
+				{quotaBytes != null && quotaBytes > 0 && (
+					<div className="min-w-0 flex-1 basis-40">
 						<Bar
 							value={Math.min((usedBytes / quotaBytes) * 100, 100)}
 							label={t("account.storageTitle")}
 						/>
-					)}
-				</div>
-				<div className="grid items-start gap-3 md:grid-cols-2">
-					<div className={PANEL}>
-						<h3 className={cn(PANEL_TITLE, "mb-4")}>
-							{t("account.changePassword")}
-						</h3>
-						<PasswordForm />
 					</div>
-					<TwoStep enabled={account.totp} />
+				)}
+			</Setting>
+			<Row keepMounted title={t("account.changePassword")}>
+				<div className="max-w-sm">
+					<PasswordForm />
 				</div>
-				<Sessions />
-			</CardContent>
-		</Card>
+			</Row>
+			<TwoStep enabled={account.totp} />
+			<Sessions />
+			<Setting label={t("account.thisBrowser")}>
+				<SignOut />
+			</Setting>
+		</div>
 	);
 }
 
@@ -892,6 +877,7 @@ function TwoStep({ enabled }: { enabled: boolean }) {
 		mutationFn: () => api.disableTotp({ password, code: current }),
 		onSuccess: done,
 	});
+	const problem = start.error ?? enable.error ?? disable.error;
 	const passwordField = (
 		<Field label={t("account.currentPassword")}>
 			<Input
@@ -937,19 +923,17 @@ function TwoStep({ enabled }: { enabled: boolean }) {
 		</div>
 	);
 	return (
-		<div className={cn(PANEL, "flex flex-col gap-4")}>
-			<div className="flex items-center justify-between gap-4">
-				<h3 className={PANEL_TITLE}>{t("account.twoStep")}</h3>
-				<Badge
-					variant="outline"
-					className={cn(
-						"font-mono text-[10px] tracking-[0.12em] uppercase",
-						enabled ? "border-good/40 text-good" : "text-dim",
-					)}
-				>
+		<Row
+			keepMounted
+			alwaysAt="end"
+			title={t("account.twoStep")}
+			aside={
+				<span className={enabled ? "text-good" : undefined}>
 					{enabled ? t("account.twoStepOn") : t("account.twoStepOff")}
-				</Badge>
-			</div>
+				</span>
+			}
+			always={problem != null && <Problem error={problem} />}
+		>
 			<p className="text-sm leading-relaxed text-dim">
 				{t("account.twoStepIntro")}
 			</p>
@@ -1055,13 +1039,12 @@ function TwoStep({ enabled }: { enabled: boolean }) {
 					{t("account.twoStepEnable")}
 				</Button>
 			)}
-			<Problem error={start.error ?? enable.error ?? disable.error} />
-		</div>
+		</Row>
 	);
 }
 
 function Sessions() {
-	const { t, date } = useI18n();
+	const { t, date, number } = useI18n();
 	const client = useQueryClient();
 	const sessions = useQuery({
 		queryKey: ["account-sessions"],
@@ -1083,27 +1066,17 @@ function Sessions() {
 		},
 	});
 	return (
-		<div className={cn(PANEL, "flex flex-col gap-4")}>
-			<div className="flex flex-wrap items-center justify-between gap-3">
-				<h3 className={PANEL_TITLE}>{t("account.sessions")}</h3>
-				{(sessions.data?.length ?? 0) > 1 && (
-					<ConfirmButton
-						label={t("account.signOutOthers")}
-						question={t("account.signOutOthersQuestion")}
-						confirm={t("account.signOutOthers")}
-						disabled={others.isPending}
-						onConfirm={() => others.mutate()}
-					>
-						<Label className="min-h-9 gap-3 font-normal">
-							<Checkbox
-								checked={endTokens}
-								onCheckedChange={(checked) => setEndTokens(checked)}
-							/>
-							{t("account.signOutOthersTokens")}
-						</Label>
-					</ConfirmButton>
-				)}
-			</div>
+		<Row
+			keepMounted
+			alwaysAt="end"
+			title={t("account.sessions")}
+			aside={sessions.data ? number(sessions.data.length) : undefined}
+			always={
+				(sessions.error ?? revoke.error ?? others.error) != null && (
+					<Problem error={sessions.error ?? revoke.error ?? others.error} />
+				)
+			}
+		>
 			<ul className="flex flex-col divide-y divide-line">
 				{sessions.data?.map((session) => {
 					const browser = session.userAgent ?? t("account.unknownBrowser");
@@ -1143,25 +1116,41 @@ function Sessions() {
 					);
 				})}
 			</ul>
-			<Problem error={sessions.error ?? revoke.error ?? others.error} />
-		</div>
+			<div className="empty:hidden">
+				{(sessions.data?.length ?? 0) > 1 && (
+					<ConfirmButton
+						label={t("account.signOutOthers")}
+						question={t("account.signOutOthersQuestion")}
+						confirm={t("account.signOutOthers")}
+						disabled={others.isPending}
+						onConfirm={() => others.mutate()}
+					>
+						<Label className="min-h-9 gap-3 font-normal">
+							<Checkbox
+								checked={endTokens}
+								onCheckedChange={(checked) => setEndTokens(checked)}
+							/>
+							{t("account.signOutOthersTokens")}
+						</Label>
+					</ConfirmButton>
+				)}
+			</div>
+		</Row>
 	);
 }
 
 /** Settings > People: invites, and who may do what. Admins and owners. */
 export function UsersSettings() {
 	const account = useAccount();
-	const { t } = useI18n();
 	if (!account || account.role === "member") return null;
 	return (
-		<Card className={SECTION}>
-			<SectionHeader title={t("users.title")} intro={t("users.intro")} />
-			<CardContent className="flex flex-col gap-3">
+		<>
+			<div>
 				<NewInvite owner={account.role === "owner"} />
 				<Invites />
-				<People me={account} />
-			</CardContent>
-		</Card>
+			</div>
+			<People me={account} />
+		</>
 	);
 }
 
@@ -1356,8 +1345,29 @@ function NewInvite({ owner }: { owner: boolean }) {
 		? `${window.location.origin}/#/invite/${create.data.token}`
 		: null;
 	return (
-		<div className={cn(PANEL, "flex flex-col gap-4")}>
-			<h3 className={PANEL_TITLE}>{t("users.invite")}</h3>
+		<Row
+			keepMounted
+			alwaysAt="end"
+			title={t("users.invite")}
+			// The link is shown once: closing the row does not hide it.
+			always={
+				<>
+					{link && (
+						<CopyLink
+							link={link}
+							label={t("users.inviteLink")}
+							copied={copied}
+							onCopy={() =>
+								void navigator.clipboard
+									?.writeText(link)
+									.then(() => setCopied(true))
+							}
+						/>
+					)}
+					{create.error && <Problem error={create.error} />}
+				</>
+			}
+		>
 			<Terms terms={terms} setTerms={setTerms} owner={owner} />
 			<Button
 				variant="aurora"
@@ -1367,25 +1377,12 @@ function NewInvite({ owner }: { owner: boolean }) {
 			>
 				{t("users.createInvite")}
 			</Button>
-			{link && (
-				<CopyLink
-					link={link}
-					label={t("users.inviteLink")}
-					copied={copied}
-					onCopy={() =>
-						void navigator.clipboard
-							?.writeText(link)
-							.then(() => setCopied(true))
-					}
-				/>
-			)}
-			<Problem error={create.error} />
-		</div>
+		</Row>
 	);
 }
 
 function Invites() {
-	const { t, date } = useI18n();
+	const { t, date, number } = useI18n();
 	const client = useQueryClient();
 	const invites = useQuery({ queryKey: ["invites"], queryFn: api.invites });
 	const remove = useMutation({
@@ -1398,8 +1395,12 @@ function Invites() {
 	);
 	if (open.length === 0) return null;
 	return (
-		<div className={cn(PANEL, "flex flex-col gap-4")}>
-			<h3 className={PANEL_TITLE}>{t("users.openInvites")}</h3>
+		<Row
+			alwaysAt="end"
+			title={t("users.openInvites")}
+			aside={number(open.length)}
+			always={remove.error && <Problem error={remove.error} />}
+		>
 			<ul className="flex flex-col divide-y divide-line">
 				{open.map((invite) => (
 					<li
@@ -1426,8 +1427,7 @@ function Invites() {
 					</li>
 				))}
 			</ul>
-			<Problem error={remove.error} />
-		</div>
+		</Row>
 	);
 }
 
@@ -1435,14 +1435,20 @@ function People({ me }: { me: AccountView }) {
 	const { t } = useI18n();
 	const users = useQuery({ queryKey: ["users"], queryFn: api.users });
 	return (
-		<div className={cn(PANEL, "flex flex-col gap-2")}>
-			<h3 className={PANEL_TITLE}>{t("users.people")}</h3>
-			<ul className="flex flex-col divide-y divide-line">
+		<div>
+			<h3 className="px-2 pb-1 text-sm font-medium text-soft">
+				{t("users.people")}
+			</h3>
+			<ul>
 				{users.data?.map((user) => (
 					<Person key={user.id} user={user} me={me} />
 				))}
+				{users.error && (
+					<li>
+						<Problem error={users.error} />
+					</li>
+				)}
 			</ul>
-			<Problem error={users.error} />
 		</div>
 	);
 }
@@ -1494,7 +1500,6 @@ function Person({ user, me }: { user: AccountView; me: AccountView }) {
 	const { t, date, bytes } = useI18n();
 	const client = useQueryClient();
 	const [copied, setCopied] = useState(false);
-	const [showTokens, setShowTokens] = useState(false);
 	// Owners manage anyone; admins only members other than themselves.
 	const mayChange =
 		me.role === "owner" || (user.role === "member" && user.id !== me.id);
@@ -1510,114 +1515,121 @@ function Person({ user, me }: { user: AccountView; me: AccountView }) {
 	const link = reset.data
 		? `${window.location.origin}/#/reset/${reset.data.token}`
 		: null;
-	const badge = "font-mono text-[10px] tracking-[0.12em] uppercase";
 	return (
-		<li className="flex flex-col gap-3 py-4 last:pb-0">
-			<div className="flex flex-wrap items-center gap-2">
-				<span
-					className={cn(
-						"font-medium break-all",
-						user.disabled && "text-dim line-through",
-					)}
-				>
-					{user.username}
-				</span>
-				{user.id === me.id && (
-					<span className="text-xs text-dim">{t("users.you")}</span>
-				)}
-				{!mayChange && (
-					<Badge variant="outline" className={cn(badge, "text-dim")}>
-						{roleText(t, user.role)}
-					</Badge>
-				)}
-				{user.totp && (
-					<Badge
-						variant="outline"
-						className={cn(badge, "border-good/40 text-good")}
-					>
-						{t("account.twoStep")}
-					</Badge>
-				)}
-			</div>
-			<p className="text-xs text-dim">
-				{user.storage.quotaBytes == null
-					? t("users.storage", { used: bytes(user.storage.usedBytes) })
-					: t("users.storageOf", {
-							used: bytes(user.storage.usedBytes),
-							quota: bytes(user.storage.quotaBytes),
-						})}
-			</p>
-			{user.lastReset && (
-				<p className="text-xs text-dim">
-					{t("users.lastReset", {
-						name: user.lastReset.by,
-						date: date(user.lastReset.at),
-					})}
-				</p>
-			)}
-			{mayChange && (
-				<>
-					<Terms
-						terms={{
-							role: user.role,
-							canUsePaid: user.canUsePaid,
-							canTrain: user.canTrain,
-							monthlyLimitUsd: user.monthlyLimitUsd,
-						}}
-						setTerms={(terms) => update.mutate(terms)}
-						owner={me.role === "owner"}
-					/>
-					{user.id !== me.id && (
-						<div className="flex flex-wrap gap-2">
-							{user.disabled ? (
-								<Button
-									variant="outline"
-									onClick={() => update.mutate({ disabled: false })}
-								>
-									{t("users.enable")}
-								</Button>
-							) : (
-								<ConfirmButton
-									label={t("users.disable")}
-									question={t("users.disableQuestion", {
-										name: user.username,
-									})}
-									confirm={t("users.disable")}
-									onConfirm={() => update.mutate({ disabled: true })}
-								/>
-							)}
-							<ConfirmButton
-								label={t("users.resetPassword")}
-								question={t("users.resetQuestion", { name: user.username })}
-								confirm={t("users.resetPassword")}
-								disabled={reset.isPending}
-								onConfirm={() => reset.mutate()}
+		<li>
+			<Row
+				alwaysAt="end"
+				title={
+					<>
+						<span className={cn(user.disabled && "text-dim line-through")}>
+							{user.username}
+						</span>{" "}
+						{user.id === me.id && (
+							<span className="text-[13px] text-dim">{t("users.you")}</span>
+						)}
+					</>
+				}
+				aside={
+					<>
+						{user.disabled && (
+							<span className="text-warn">{t("users.disabled")}</span>
+						)}
+						{user.totp && (
+							<span className="text-good">{t("account.twoStep")}</span>
+						)}
+						<span>{roleText(t, user.role)}</span>
+						<span className="font-mono text-xs">
+							{bytes(user.storage.usedBytes)}
+						</span>
+					</>
+				}
+				// The link is shown once: closing the row does not hide it.
+				always={
+					<>
+						{link && (
+							<CopyLink
+								link={link}
+								label={t("users.resetLink", { name: user.username })}
+								copied={copied}
+								onCopy={() =>
+									void navigator.clipboard
+										?.writeText(link)
+										.then(() => setCopied(true))
+								}
 							/>
-							<Button
-								variant="outline"
-								aria-expanded={showTokens}
-								onClick={() => setShowTokens((shown) => !shown)}
-							>
-								{t("users.tokens")}
-							</Button>
-						</div>
-					)}
-					{showTokens && <PersonTokens userId={user.id} />}
-				</>
-			)}
-			{link && (
-				<CopyLink
-					link={link}
-					label={t("users.resetLink", { name: user.username })}
-					copied={copied}
-					onCopy={() =>
-						void navigator.clipboard
-							?.writeText(link)
-							.then(() => setCopied(true))
-					}
-				/>
-			)}
-			<Problem error={update.error ?? reset.error} />
+						)}
+						{(update.error ?? reset.error) != null && (
+							<Problem error={update.error ?? reset.error} />
+						)}
+					</>
+				}
+			>
+				<p className="text-xs text-dim">
+					{user.storage.quotaBytes == null
+						? t("users.storage", { used: bytes(user.storage.usedBytes) })
+						: t("users.storageOf", {
+								used: bytes(user.storage.usedBytes),
+								quota: bytes(user.storage.quotaBytes),
+							})}
+				</p>
+				{user.lastReset && (
+					<p className="text-xs text-dim">
+						{t("users.lastReset", {
+							name: user.lastReset.by,
+							date: date(user.lastReset.at),
+						})}
+					</p>
+				)}
+				{mayChange ? (
+					<>
+						<Terms
+							terms={{
+								role: user.role,
+								canUsePaid: user.canUsePaid,
+								canTrain: user.canTrain,
+								monthlyLimitUsd: user.monthlyLimitUsd,
+							}}
+							setTerms={(terms) => update.mutate(terms)}
+							owner={me.role === "owner"}
+						/>
+						{user.id !== me.id && (
+							<>
+								<div className="flex flex-wrap gap-2">
+									{user.disabled ? (
+										<Button
+											variant="outline"
+											onClick={() => update.mutate({ disabled: false })}
+										>
+											{t("users.enable")}
+										</Button>
+									) : (
+										<ConfirmButton
+											label={t("users.disable")}
+											question={t("users.disableQuestion", {
+												name: user.username,
+											})}
+											confirm={t("users.disable")}
+											onConfirm={() => update.mutate({ disabled: true })}
+										/>
+									)}
+									<ConfirmButton
+										label={t("users.resetPassword")}
+										question={t("users.resetQuestion", { name: user.username })}
+										confirm={t("users.resetPassword")}
+										disabled={reset.isPending}
+										onConfirm={() => reset.mutate()}
+									/>
+								</div>
+								<Row title={t("users.tokens")}>
+									<PersonTokens userId={user.id} />
+								</Row>
+							</>
+						)}
+					</>
+				) : (
+					<p className="text-sm text-dim">{t("users.ownerOnly")}</p>
+				)}
+			</Row>
 		</li>
 	);
 }

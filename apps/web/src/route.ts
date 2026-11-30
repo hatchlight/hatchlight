@@ -12,7 +12,19 @@ export type Route =
 	| { view: "ranking" }
 	/** The person's characters and styles. */
 	| { view: "library" }
-	| { view: "settings" };
+	/** `section` is the part of them to show; without one, the first. */
+	| { view: "settings"; section?: SettingsSection };
+
+export const SETTINGS_SECTIONS = [
+	"general",
+	"account",
+	"people",
+	"helpers",
+	"keys",
+	"agents",
+	"apps",
+] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 export function parse(hash: string): Route {
 	const path = hash.replace(/^#\/?/, "");
@@ -37,7 +49,10 @@ export function parse(hash: string): Route {
 	}
 	if (first === "ranking") return { view: "ranking" };
 	if (first === "library") return { view: "library" };
-	if (first === "settings") return { view: "settings" };
+	if (first === "settings") {
+		const section = SETTINGS_SECTIONS.find((name) => name === second);
+		return section ? { view: "settings", section } : { view: "settings" };
+	}
 	if (first === "talk") return { view: "chat", talk: true };
 	if (first === "s" && second) {
 		return { view: "chat", sessionId: second, talk: third === "talk" };
@@ -70,6 +85,7 @@ export const href = {
 	ranking: "#/ranking",
 	library: "#/library",
 	settings: "#/settings",
+	settingsSection: (section: SettingsSection) => `#/settings/${section}`,
 };
 
 export function navigate(to: string): void {

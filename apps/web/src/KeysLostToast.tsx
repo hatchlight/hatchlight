@@ -34,7 +34,7 @@ export function KeysLostToast() {
 				label: t("keys.lostOpen"),
 				onClick: () => {
 					dismiss();
-					navigate(href.settings);
+					navigate(href.settingsSection("keys"));
 				},
 			},
 			cancel: { label: t("update.later"), onClick: () => dismiss() },

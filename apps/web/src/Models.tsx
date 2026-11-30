@@ -59,7 +59,7 @@ export function PageHeader({
 	intro,
 	quiet = false,
 }: {
-	eyebrow: string;
+	eyebrow?: string;
 	title: string;
 	intro: string;
 	quiet?: boolean;
@@ -1102,12 +1102,7 @@ export function Models({ focus }: { focus?: string }) {
 	return (
 		<div className="min-h-0 flex-1 overflow-y-auto">
 			<div className="mx-auto flex w-full max-w-[824px] flex-col gap-5 px-4 py-6 sm:px-8 sm:py-8">
-				<PageHeader
-					eyebrow={t("models.eyebrow")}
-					title={t("models.title")}
-					intro={t("models.intro")}
-					quiet
-				/>
+				<PageHeader title={t("models.title")} intro={t("models.intro")} quiet />
 				{view.error && (
 					<p className="text-sm text-danger">{explain(view.error)}</p>
 				)}

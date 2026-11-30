@@ -191,7 +191,9 @@ export function App() {
 							)}
 							{route.view === "ranking" && <RankingView />}
 							{route.view === "library" && <LibraryView />}
-							{route.view === "settings" && <Settings />}
+							{route.view === "settings" && (
+								<Settings section={route.section} />
+							)}
 						</Suspense>
 					</div>
 					<BottomNav route={route} demo={demo} />

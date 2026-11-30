@@ -177,7 +177,7 @@ const STEPS: Record<ChapterId, Step[]> = {
 		},
 		{
 			id: "keys",
-			to: href.settings,
+			to: href.settingsSection("keys"),
 			targets: ["settings-keys"],
 			text: (t) => ({
 				title: t("tour.cloud.keys.title"),
@@ -186,8 +186,8 @@ const STEPS: Record<ChapterId, Step[]> = {
 		},
 		{
 			id: "helpers",
-			to: href.settings,
-			targets: ["settings-helpers"],
+			to: href.settingsSection("helpers"),
+			targets: ["settings-choices", "settings-helpers"],
 			text: (t) => ({
 				title: t("tour.cloud.helpers.title"),
 				body: t("tour.cloud.helpers.body"),
@@ -195,7 +195,7 @@ const STEPS: Record<ChapterId, Step[]> = {
 		},
 		{
 			id: "agents",
-			to: href.settings,
+			to: href.settingsSection("agents"),
 			targets: ["settings-agents"],
 			text: (t) => ({
 				title: t("tour.cloud.agents.title"),

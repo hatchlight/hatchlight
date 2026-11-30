@@ -14,14 +14,13 @@ import {
 } from "@hatchlight/core/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Row, Setting } from "@/components/row";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
 	Select,
 	SelectContent,
@@ -30,28 +29,78 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { cn } from "@/lib/utils";
 import { AccountSettings, UsersSettings, useAccount, useCan } from "./Accounts";
 import { type PolicyChange, policyChoice, snippets } from "./agents";
 import { type AgentPolicy, type AgentStatus, api, useServerMode } from "./api";
 import { useTour } from "./GuidedTour";
 import { type I18n, useI18n } from "./i18n";
 import { ModelRow, PageHeader } from "./Models";
-import { ConfirmButton, LABEL, SECTION } from "./Training";
-import { scopeText, TokenFacts } from "./tokens";
+import { href, type SettingsSection } from "./route";
+import { ConfirmButton } from "./Training";
+import { scopeText, TokenFacts, TokenState } from "./tokens";
 
 /** A panel inside a section: one provider, one model, one agent. */
 const PANEL = "rounded-xl border border-line bg-bg/60 p-4";
 
-/** The top of a section: its label and what it is for. */
-function SectionHeader({ title, intro }: { title: string; intro?: string }) {
+/** One part of the settings, with what it is for and what can be set. */
+function Section({
+	id,
+	current,
+	title,
+	intro,
+	children,
+}: {
+	id: SettingsSection;
+	current: SettingsSection;
+	title: string;
+	intro?: string;
+	children: ReactNode;
+}) {
 	return (
-		<CardHeader className="flex flex-col gap-2">
-			<h2 className={LABEL}>{title}</h2>
-			{intro && (
-				<p className="max-w-2xl text-sm leading-relaxed text-dim">{intro}</p>
-			)}
-		</CardHeader>
+		// Kept while another is shown: a token or a link made in it is seen once.
+		<section
+			hidden={id !== current}
+			aria-label={title}
+			data-tour={`settings-${id}`}
+			className={id === current ? "flex min-w-0 flex-col gap-4" : undefined}
+		>
+			<div className="flex flex-col gap-1 px-2">
+				<h2 className="font-display text-xl font-bold tracking-tight">
+					{title}
+				</h2>
+				{intro && (
+					<p className="max-w-2xl text-sm leading-relaxed text-dim">{intro}</p>
+				)}
+			</div>
+			{children}
+		</section>
+	);
+}
+
+/** A group within a section. */
+function Group({
+	tour,
+	title,
+	intro,
+	children,
+}: {
+	tour?: string;
+	title: string;
+	intro?: string;
+	children: ReactNode;
+}) {
+	return (
+		<div data-tour={tour} className="flex min-w-0 flex-col pt-2">
+			<div className="flex flex-col gap-1 px-2 pb-1">
+				<h3 className="text-sm font-medium text-soft">{title}</h3>
+				{intro && (
+					<p className="max-w-2xl text-[13px] leading-relaxed text-dim">
+						{intro}
+					</p>
+				)}
+			</div>
+			{children}
+		</div>
 	);
 }
 
@@ -102,30 +151,48 @@ function ProviderRow({
 				: provider.hasKey;
 	const error = save.error ?? remove.error;
 
+	// The server's keys are no use to someone who may not spend.
+	const state = (
+		<span
+			className={
+				hasKey && (scope !== "server" || can.paid)
+					? "text-[13px] text-good"
+					: "text-[13px] text-dim"
+			}
+		>
+			{scope === "server" && !can.paid
+				? t("settings.notForYou")
+				: hasKey
+					? t("settings.keyConfigured")
+					: provider.requiresKey
+						? t("settings.noKey")
+						: t("settings.noKeyNeeded")}
+		</span>
+	);
+	if (!provider.requiresKey || !editable) {
+		return (
+			<li>
+				<Setting label={provider.name}>{state}</Setting>
+			</li>
+		);
+	}
 	return (
-		<li className={PANEL}>
-			<div className="flex items-baseline justify-between gap-4">
-				<h3 className="font-medium">{provider.name}</h3>
-				{/* The server's keys are no use to someone who may not spend. */}
-				{scope === "server" && !can.paid ? (
-					<span className="font-mono text-xs text-dim">
-						{t("settings.notForYou")}
-					</span>
-				) : (
-					<span
-						className={`font-mono text-xs ${hasKey ? "text-good" : "text-dim"}`}
-					>
-						{hasKey
-							? t("settings.keyConfigured")
-							: provider.requiresKey
-								? t("settings.noKey")
-								: t("settings.noKeyNeeded")}
-					</span>
-				)}
-			</div>
-			{provider.requiresKey && editable && (
+		<li>
+			<Row
+				keepMounted
+				alwaysAt="end"
+				title={provider.name}
+				aside={state}
+				always={
+					error && (
+						<p className="text-sm text-danger" role="alert">
+							{explain(error)}
+						</p>
+					)
+				}
+			>
 				<form
-					className="mt-3 flex flex-wrap gap-2"
+					className="flex flex-wrap gap-2"
 					onSubmit={(event) => {
 						event.preventDefault();
 						save.mutate();
@@ -156,8 +223,7 @@ function ProviderRow({
 						</Button>
 					)}
 				</form>
-			)}
-			{error && <p className="mt-2 text-sm text-danger">{explain(error)}</p>}
+			</Row>
 		</li>
 	);
 }
@@ -179,51 +245,58 @@ function Choice<T extends string>({
 	const { t } = useI18n();
 	const id = useId();
 	const can = useCan();
+	const missing = (option: { value: T; usable: boolean }) =>
+		option.usable
+			? null
+			: option.value !== "local"
+				? t("settings.translateNoKey")
+				: can.admin
+					? t("settings.translateLocalMissing")
+					: t("settings.translateLocalAskAdmin");
+	const items = options.map((option) => ({
+		value: option.value,
+		label: option.label,
+	}));
+	const chosen = options.find((option) => option.value === value);
+	// The chosen one may need something too: it is said without opening.
+	const needs = chosen ? missing(chosen) : null;
 	return (
-		<div className="flex flex-col gap-2">
-			<p id={id} className="text-sm font-medium">
-				{label}
-			</p>
-			<RadioGroup
-				aria-labelledby={id}
+		<Setting
+			label={label}
+			htmlFor={id}
+			hint={
+				needs && <span className="text-warn">{needs.replace(/^·\s*/, "")}</span>
+			}
+		>
+			<Select
+				items={items}
 				value={value}
-				onValueChange={(next) => {
+				disabled={disabled}
+				onValueChange={(next: T | null) => {
 					const option = options.find((o) => o.value === next);
 					if (option) onChoose(option.value);
 				}}
-				disabled={disabled}
-				className="gap-0.5"
 			>
-				{options.map((option) => (
-					<Label
-						key={option.value}
-						className={cn(
-							"-mx-2 min-h-10 items-start gap-3 rounded-lg px-2 py-2.5 leading-snug font-normal hover:bg-panel-2/60",
-							!option.usable && "text-dim",
-						)}
-					>
-						<RadioGroupItem
+				<SelectTrigger
+					id={id}
+					className="min-w-0 max-w-full flex-1 basis-64 text-left whitespace-normal data-[size=default]:h-auto data-[size=default]:min-h-10 *:data-[slot=select-value]:line-clamp-none"
+				>
+					<SelectValue />
+				</SelectTrigger>
+				<SelectContent>
+					{options.map((option) => (
+						<SelectItem
+							key={option.value}
 							value={option.value}
 							disabled={!option.usable}
-							className="mt-px"
-						/>
-						<span>
-							{option.label}
-							{!option.usable && (
-								<span className="text-xs">
-									{" "}
-									{option.value !== "local"
-										? t("settings.translateNoKey")
-										: can.admin
-											? t("settings.translateLocalMissing")
-											: t("settings.translateLocalAskAdmin")}
-								</span>
-							)}
-						</span>
-					</Label>
-				))}
-			</RadioGroup>
-		</div>
+							className="*:first:shrink *:first:whitespace-normal"
+						>
+							{option.label} {missing(option)}
+						</SelectItem>
+					))}
+				</SelectContent>
+			</Select>
+		</Setting>
 	);
 }
 
@@ -292,40 +365,38 @@ function Translation() {
 	];
 	return (
 		<>
-			<Card data-tour="settings-helpers" className={SECTION}>
-				<SectionHeader
-					title={t("settings.translation")}
-					intro={t("settings.translationIntro")}
+			<Group
+				tour="settings-choices"
+				title={t("settings.translation")}
+				intro={t("settings.translationIntro")}
+			>
+				<Choice
+					label={t("settings.translateWith")}
+					value={chosen}
+					options={options}
+					disabled={choose.isPending}
+					onChoose={(value) => choose.mutate({ translateWith: value })}
 				/>
-				<CardContent className="flex flex-col gap-6">
-					<div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-						<Choice
-							label={t("settings.translateWith")}
-							value={chosen}
-							options={options}
-							disabled={choose.isPending}
-							onChoose={(value) => choose.mutate({ translateWith: value })}
-						/>
-						<Choice
-							label={t("settings.improveWith")}
-							value={improveChosen}
-							options={improveOptions}
-							disabled={choose.isPending}
-							onChoose={(value) => choose.mutate({ improveWith: value })}
-						/>
-						<Choice
-							label={t("settings.assistantWith")}
-							value={assistantChosen}
-							options={assistantOptions}
-							disabled={choose.isPending}
-							onChoose={(value) => choose.mutate({ assistantWith: value })}
-						/>
-					</div>
-					{choose.error && (
-						<p className="text-sm text-danger">{explain(choose.error)}</p>
-					)}
-				</CardContent>
-			</Card>
+				<Choice
+					label={t("settings.improveWith")}
+					value={improveChosen}
+					options={improveOptions}
+					disabled={choose.isPending}
+					onChoose={(value) => choose.mutate({ improveWith: value })}
+				/>
+				<Choice
+					label={t("settings.assistantWith")}
+					value={assistantChosen}
+					options={assistantOptions}
+					disabled={choose.isPending}
+					onChoose={(value) => choose.mutate({ assistantWith: value })}
+				/>
+			</Group>
+			{choose.error && (
+				<p className="px-2 text-sm text-danger" role="alert">
+					{explain(choose.error)}
+				</p>
+			)}
 			{view.data && (
 				<LanguageModels
 					view={view.data}
@@ -381,100 +452,88 @@ function LanguageModels({
 		},
 	];
 	return (
-		<Card className={SECTION}>
-			<SectionHeader
-				title={t("settings.languageModels")}
-				intro={t("settings.languageModelsIntro")}
-			/>
-			<CardContent className="flex flex-col gap-10">
-				{jobs.map((job) => {
-					const candidates = view.models.filter((m) =>
-						m.tasks.includes(job.task),
-					);
-					if (candidates.length === 0) return null;
-					const chosen = choices?.[job.field] ?? null;
-					const inUse = chooseLocalModel(
-						candidates.map((m) => m.id),
-						chosen,
-						(id) => candidates.some((m) => m.id === id && m.ready),
-					);
-					return (
-						<section
-							key={job.field}
-							aria-label={job.title}
-							className="flex flex-col gap-5"
-						>
-							<div className="flex flex-col gap-1">
-								<h3 className="font-display text-xl font-bold tracking-tight">
-									{job.title}
-								</h3>
-								<p className="max-w-2xl text-sm leading-relaxed text-dim">
-									{job.intro}
-								</p>
-								<div className="flex min-h-10 flex-wrap items-center gap-3 text-sm">
-									{chosen == null ? (
-										<span className="text-dim">
-											{t("settings.languageAutomatic")}
-										</span>
-									) : (
-										<Button
-											variant="outline"
-											disabled={disabled}
-											onClick={() => onChoose({ [job.field]: null })}
-										>
-											{t("settings.languageBackToAutomatic")}
-										</Button>
+		<div className="flex flex-col gap-4">
+			<div className="flex flex-col gap-1 px-2 pt-4">
+				<h3 className="font-medium">{t("settings.languageModels")}</h3>
+				<p className="max-w-2xl text-sm leading-relaxed text-dim">
+					{t("settings.languageModelsIntro")}
+				</p>
+			</div>
+			{jobs.map((job) => {
+				const candidates = view.models.filter((m) =>
+					m.tasks.includes(job.task),
+				);
+				if (candidates.length === 0) return null;
+				const chosen = choices?.[job.field] ?? null;
+				const inUse = chooseLocalModel(
+					candidates.map((m) => m.id),
+					chosen,
+					(id) => candidates.some((m) => m.id === id && m.ready),
+				);
+				return (
+					<Group key={job.field} title={job.title} intro={job.intro}>
+						<div className="flex min-h-10 flex-wrap items-center gap-3 px-2 text-[13px]">
+							{chosen == null ? (
+								<span className="text-dim">
+									{t("settings.languageAutomatic")}
+								</span>
+							) : (
+								<Button
+									variant="outline"
+									disabled={disabled}
+									onClick={() => onChoose({ [job.field]: null })}
+								>
+									{t("settings.languageBackToAutomatic")}
+								</Button>
+							)}
+						</div>
+						<ul className="flex flex-col">
+							{candidates.map((model) => (
+								<ModelRow
+									key={model.id}
+									model={model}
+									engine={view.engines.find((engine) =>
+										model.variants.some(
+											(v) =>
+												v.id === model.variant && v.engine === engine.engine,
+										),
 									)}
-								</div>
-							</div>
-							<ul className="flex flex-col">
-								{candidates.map((model) => (
-									<ModelRow
-										key={model.id}
-										model={model}
-										engine={view.engines.find((engine) =>
-											model.variants.some(
-												(v) =>
-													v.id === model.variant && v.engine === engine.engine,
-											),
-										)}
-										freeBytes={view.disk.freeBytes}
-										recommended={false}
-										focused={false}
-										badges={
-											model.id === inUse ? (
-												<Badge className="min-h-6 bg-gold/15 px-2.5 text-gold">
-													<CheckIcon aria-hidden="true" />
-													{t("settings.inUse")}
-												</Badge>
-											) : model.id === chosen ? (
-												<Badge variant="outline" className="min-h-6 px-2.5">
-													{can.admin
-														? t("settings.chosenNotReady")
-														: t("settings.chosenAskAdmin")}
-												</Badge>
-											) : null
-										}
-										actions={
-											model.ready &&
-											model.id !== inUse && (
-												<Button
-													variant="outline"
-													disabled={disabled}
-													onClick={() => onChoose({ [job.field]: model.id })}
-												>
-													{job.use}
-												</Button>
-											)
-										}
-									/>
-								))}
-							</ul>
-						</section>
-					);
-				})}
-			</CardContent>
-		</Card>
+									freeBytes={view.disk.freeBytes}
+									recommended={false}
+									focused={false}
+									badges={
+										model.id === inUse ? (
+											<Badge className="min-h-6 bg-gold/15 px-2.5 text-gold">
+												<CheckIcon aria-hidden="true" />
+												{t("settings.inUse")}
+											</Badge>
+										) : model.id === chosen ? (
+											<Badge variant="outline" className="min-h-6 px-2.5">
+												{can.admin
+													? t("settings.chosenNotReady")
+													: t("settings.chosenAskAdmin")}
+											</Badge>
+										) : null
+									}
+									actions={
+										model.ready &&
+										model.id !== inUse && (
+											<Button
+												variant="outline"
+												disabled={disabled}
+												onClick={() => onChoose({ [job.field]: model.id })}
+											>
+												{job.use}
+											</Button>
+										)
+									}
+								/>
+							))}
+						</ul>
+					</Group>
+				);
+			})}
+		</div>
 	);
 }
 
@@ -618,12 +677,12 @@ function AgentPanel({
 	const text = policy ? byHand(agent, policy) : "";
 
 	return (
-		<div className={PANEL}>
-			<div className="flex items-baseline justify-between gap-4">
-				<h3 className="font-medium">{name}</h3>
-				<span
-					className={`font-mono text-xs ${agent.connected ? "text-good" : "text-dim"}`}
-				>
+		<Row
+			keepMounted
+			alwaysAt="end"
+			title={name}
+			aside={
+				<span className={agent.connected ? "text-good" : undefined}>
 					{!agent.available
 						? t("settings.agentsNotInstalled")
 						: agent.connected === null
@@ -632,151 +691,163 @@ function AgentPanel({
 								? t("settings.agentsConnected")
 								: t("settings.agentsNotConnected")}
 				</span>
-			</div>
-			{agent.problemCode && (
-				<p className="mt-2 text-sm text-danger">
-					{agent.problemCode === "unreadable"
-						? t("settings.agentsUnreadableNamed", { name })
-						: agent.problemCode === "disabled"
-							? t("settings.agentsDisabled", { name })
-							: t("settings.agentsOtherScope", {
-									name,
-									path: agent.problemPath ?? "",
-								})}
-				</p>
-			)}
-			{agent.connected && !agent.policy && (
-				<p className="mt-2 text-sm text-danger">
-					{t("settings.agentsPolicyUnknown")}
-				</p>
-			)}
-			{agent.policy?.allowPaid && (
-				<p className="mt-2 text-sm text-dim">
-					{limit == null
-						? t("settings.agentsMaySpendAny")
-						: t("settings.agentsMaySpend", {
-								amount: number(limit, { style: "currency", currency: "USD" }),
-							})}
-				</p>
-			)}
-			{agent.foreign && !asking && (
-				<p className="mt-2 text-sm text-dim">
-					{t("settings.agentsForeign", { name })}
-				</p>
-			)}
-			{asking && (
-				<p className="mt-2 text-sm" role="alert">
-					{t("settings.agentsForeignReplace", { name })}
-				</p>
-			)}
-			{(agent.available || agent.id === "claude-code") && (
-				<PolicyFields choice={choice} />
-			)}
-			{(agent.canConnect || agent.canDisconnect) && (
-				<div className="mt-3 flex flex-wrap gap-2">
-					{agent.canConnect && !same && (
-						<Button
-							variant="aurora"
-							disabled={pending || !policy}
-							onClick={() => {
-								if (!policy) return;
-								if (agent.foreign && !asking) setAsked(agent.foreignId);
-								else if (asking) {
-									connect.mutate({ ...policy, replace: asked });
-								} else connect.mutate(policy);
-							}}
-						>
-							{asking
-								? t("settings.agentsReplace")
-								: agent.connected
-									? t("settings.agentsUpdate")
-									: t("settings.agentsConnectTo", { name })}
-						</Button>
-					)}
-					{asking && (
-						<Button variant="outline" onClick={() => setAsked(null)}>
-							{t("common.cancel")}
-						</Button>
-					)}
-					{agent.canDisconnect && (
-						<Button
-							variant="outline"
-							onClick={() => disconnect.mutate()}
-							disabled={pending}
-							className="text-dim hover:text-danger"
-						>
-							{t("settings.agentsDisconnect")}
-						</Button>
-					)}
-				</div>
-			)}
-			{restart && (
-				<p className="mt-2 text-sm text-dim" role="status">
-					{t("settings.agentsRestartNamed", { name })}
-				</p>
-			)}
-			{error && (
-				<p className="mt-2 text-sm text-danger" role="alert">
-					{explain(error)}
-				</p>
-			)}
-			{byProgram && agent.present && !same && (
-				<p className="mt-3 text-sm text-dim">
-					{t("settings.agentsChangeByHand", { name })}
-				</p>
-			)}
-			{agent.removeCommand &&
-				agent.present &&
-				!(same && agent.canDisconnect) && (
-					<CopyLine text={commandLine(agent.removeCommand, agent.shell)} />
-				)}
-			{agent.id === "codex" && agent.present && agent.config && (
-				<p className="mt-3 text-sm break-words text-dim">
-					{t("settings.agentsRemoveCodex", { path: agent.config })}
-				</p>
-			)}
-			{agent.id === "vscode" && agent.available && (
-				<p className="mt-3 text-sm text-dim">
-					{t("settings.agentsUnchecked", { name })}
-				</p>
-			)}
-			{!same && (agent.available || agent.id === "claude-code") && (
+			}
+			always={
 				<>
-					<p className="mt-3 text-sm break-words text-dim">
-						{agent.command
-							? t("settings.agentsCode")
-							: agent.id === "vscode"
-								? t("settings.agentsPasteVscode")
-								: t("settings.agentsPaste", {
-										path:
-											agent.config ??
-											(agent.id === "codex"
-												? "~/.codex/config.toml"
-												: "~/.cursor/mcp.json"),
+					{agent.problemCode && (
+						<p className="text-sm text-danger">
+							{agent.problemCode === "unreadable"
+								? t("settings.agentsUnreadableNamed", { name })
+								: agent.problemCode === "disabled"
+									? t("settings.agentsDisabled", { name })
+									: t("settings.agentsOtherScope", {
+											name,
+											path: agent.problemPath ?? "",
+										})}
+						</p>
+					)}
+					{agent.connected && !agent.policy && (
+						<p className="text-sm text-danger">
+							{t("settings.agentsPolicyUnknown")}
+						</p>
+					)}
+					{agent.policy?.allowPaid && (
+						<p className="text-sm text-dim">
+							{limit == null
+								? t("settings.agentsMaySpendAny")
+								: t("settings.agentsMaySpend", {
+										amount: number(limit, {
+											style: "currency",
+											currency: "USD",
+										}),
 									})}
+						</p>
+					)}
+					{restart && (
+						<p className="text-sm text-dim" role="status">
+							{t("settings.agentsRestartNamed", { name })}
+						</p>
+					)}
+					{error && (
+						<p className="text-sm text-danger" role="alert">
+							{explain(error)}
+						</p>
+					)}
+				</>
+			}
+		>
+			<div className="flex min-w-0 flex-col *:first:mt-0">
+				{agent.foreign && !asking && (
+					<p className="mt-2 text-sm text-dim">
+						{t("settings.agentsForeign", { name })}
 					</p>
-					<CopyLine text={text} />
-				</>
-			)}
-			{agent.id === "claude-code" && wsl && policy && (
-				<>
-					<p className="mt-3 text-sm text-dim">{t("settings.agentsCodeWsl")}</p>
-					<CopyLine
-						text={commandLine([...wsl, ...policyArgs(policy)], "posix")}
-					/>
-				</>
-			)}
-			{projectFile && agent.available && (
-				<p className="mt-3 text-sm text-dim">
-					{t("settings.agentsProjectFiles", { file: projectFile })}
-				</p>
-			)}
-			{agent.id === "vscode" && agent.available && (
-				<p className="mt-3 text-sm text-dim">
-					{t("settings.agentsRemoveVscode")}
-				</p>
-			)}
-		</div>
+				)}
+				{asking && (
+					<p className="mt-2 text-sm" role="alert">
+						{t("settings.agentsForeignReplace", { name })}
+					</p>
+				)}
+				{(agent.available || agent.id === "claude-code") && (
+					<PolicyFields choice={choice} />
+				)}
+				{(agent.canConnect || agent.canDisconnect) && (
+					<div className="mt-3 flex flex-wrap gap-2">
+						{agent.canConnect && !same && (
+							<Button
+								variant="aurora"
+								disabled={pending || !policy}
+								onClick={() => {
+									if (!policy) return;
+									if (agent.foreign && !asking) setAsked(agent.foreignId);
+									else if (asking) {
+										connect.mutate({ ...policy, replace: asked });
+									} else connect.mutate(policy);
+								}}
+							>
+								{asking
+									? t("settings.agentsReplace")
+									: agent.connected
+										? t("settings.agentsUpdate")
+										: t("settings.agentsConnectTo", { name })}
+							</Button>
+						)}
+						{asking && (
+							<Button variant="outline" onClick={() => setAsked(null)}>
+								{t("common.cancel")}
+							</Button>
+						)}
+						{agent.canDisconnect && (
+							<Button
+								variant="outline"
+								onClick={() => disconnect.mutate()}
+								disabled={pending}
+								className="text-dim hover:text-danger"
+							>
+								{t("settings.agentsDisconnect")}
+							</Button>
+						)}
+					</div>
+				)}
+				{byProgram && agent.present && !same && (
+					<p className="mt-3 text-sm text-dim">
+						{t("settings.agentsChangeByHand", { name })}
+					</p>
+				)}
+				{agent.removeCommand &&
+					agent.present &&
+					!(same && agent.canDisconnect) && (
+						<CopyLine text={commandLine(agent.removeCommand, agent.shell)} />
+					)}
+				{agent.id === "codex" && agent.present && agent.config && (
+					<p className="mt-3 text-sm break-words text-dim">
+						{t("settings.agentsRemoveCodex", { path: agent.config })}
+					</p>
+				)}
+				{agent.id === "vscode" && agent.available && (
+					<p className="mt-3 text-sm text-dim">
+						{t("settings.agentsUnchecked", { name })}
+					</p>
+				)}
+				{!same && (agent.available || agent.id === "claude-code") && (
+					<>
+						<p className="mt-3 text-sm break-words text-dim">
+							{agent.command
+								? t("settings.agentsCode")
+								: agent.id === "vscode"
+									? t("settings.agentsPasteVscode")
+									: t("settings.agentsPaste", {
+											path:
+												agent.config ??
+												(agent.id === "codex"
+													? "~/.codex/config.toml"
+													: "~/.cursor/mcp.json"),
+										})}
+						</p>
+						<CopyLine text={text} />
+					</>
+				)}
+				{agent.id === "claude-code" && wsl && policy && (
+					<>
+						<p className="mt-3 text-sm text-dim">
+							{t("settings.agentsCodeWsl")}
+						</p>
+						<CopyLine
+							text={commandLine([...wsl, ...policyArgs(policy)], "posix")}
+						/>
+					</>
+				)}
+				{projectFile && agent.available && (
+					<p className="mt-3 text-sm text-dim">
+						{t("settings.agentsProjectFiles", { file: projectFile })}
+					</p>
+				)}
+				{agent.id === "vscode" && agent.available && (
+					<p className="mt-3 text-sm text-dim">
+						{t("settings.agentsRemoveVscode")}
+					</p>
+				)}
+			</div>
+		</Row>
 	);
 }
 
@@ -812,34 +883,44 @@ function Agents() {
 		desktop?.current === true &&
 		desktop.policy?.allowPaid === policy?.allowPaid &&
 		(desktop.policy?.spendLimitUsd ?? null) === (policy?.spendLimitUsd ?? null);
-	const error = connect.error ?? disconnect.error ?? status.error;
 
 	return (
-		<Card data-tour="settings-agents" className={SECTION}>
-			<SectionHeader
-				title={t("settings.agents")}
-				intro={t("settings.agentsIntro")}
-			/>
-			<CardContent className="flex flex-col gap-5">
-				<div className="grid items-start gap-3 md:grid-cols-2">
-					<div className={PANEL}>
-						<div className="flex items-baseline justify-between gap-4">
-							<h3 className="font-medium">Claude Desktop</h3>
-							<span
-								className={`font-mono text-xs ${desktop?.connected ? "text-good" : "text-dim"}`}
-							>
-								{!desktop?.available
-									? t("settings.agentsNotInstalled")
-									: desktop.connected
-										? t("settings.agentsConnected")
-										: t("settings.agentsNotConnected")}
-							</span>
-						</div>
-						{desktop?.problem && (
-							<p className="mt-2 text-sm text-danger">
-								{t("settings.agentsUnreadable")}
-							</p>
-						)}
+		<>
+			<div>
+				<Row
+					keepMounted
+					alwaysAt="end"
+					title="Claude Desktop"
+					aside={
+						<span className={desktop?.connected ? "text-good" : undefined}>
+							{!desktop?.available
+								? t("settings.agentsNotInstalled")
+								: desktop.connected
+									? t("settings.agentsConnected")
+									: t("settings.agentsNotConnected")}
+						</span>
+					}
+					always={
+						<>
+							{desktop?.problem && (
+								<p className="text-sm text-danger">
+									{t("settings.agentsUnreadable")}
+								</p>
+							)}
+							{restart && (
+								<p className="text-sm text-dim" role="status">
+									{t("settings.agentsRestart")}
+								</p>
+							)}
+							{(connect.error ?? disconnect.error) && (
+								<p className="text-sm text-danger" role="alert">
+									{explain(connect.error ?? disconnect.error)}
+								</p>
+							)}
+						</>
+					}
+				>
+					<div className="flex min-w-0 flex-col *:first:mt-0">
 						{desktop?.available && !desktop.problem && (
 							<PolicyFields choice={choice} />
 						)}
@@ -868,24 +949,20 @@ function Agents() {
 								)}
 							</div>
 						)}
-						{restart && (
-							<p className="mt-2 text-sm text-dim" role="status">
-								{t("settings.agentsRestart")}
-							</p>
-						)}
 					</div>
-
-					{status.data?.agents.map((agent) => (
-						<AgentPanel
-							key={agent.id}
-							agent={agent}
-							wsl={status.data.claudeCodeWsl}
-						/>
-					))}
-				</div>
-				{error && <p className="text-sm text-danger">{explain(error)}</p>}
-			</CardContent>
-		</Card>
+				</Row>
+				{status.data?.agents.map((agent) => (
+					<AgentPanel
+						key={agent.id}
+						agent={agent}
+						wsl={status.data.claudeCodeWsl}
+					/>
+				))}
+			</div>
+			{status.error && (
+				<p className="px-2 text-sm text-danger">{explain(status.error)}</p>
+			)}
+		</>
 	);
 }
 
@@ -895,6 +972,7 @@ function Agents() {
  */
 function OtherApps() {
 	const { t, explain } = useI18n();
+	const id = useId();
 	const server = useServerMode();
 	const client = useQueryClient();
 	const settings = useQuery({ queryKey: ["settings"], queryFn: api.settings });
@@ -910,40 +988,25 @@ function OtherApps() {
 		? (models.data?.find((m) => m.id === chosen)?.name ?? chosen)
 		: null;
 	return (
-		<Card className={SECTION}>
-			<SectionHeader
-				title={t("settings.otherApps")}
-				intro={t("settings.otherAppsIntro")}
-			/>
-			<CardContent className="flex flex-col gap-5">
-				<Label className="min-h-10 gap-3 font-normal">
-					<Switch
-						checked={settings.data?.otherAppsPaid ?? false}
-						disabled={!settings.data || choose.isPending}
-						onCheckedChange={(checked) =>
-							choose.mutate({ otherAppsPaid: checked })
-						}
-					/>
-					{server
-						? t("settings.otherAppsPaidServer")
-						: t("settings.otherAppsPaid")}
-				</Label>
-				<Label className="min-h-10 gap-3 font-normal">
-					<Switch
-						checked={settings.data?.otherAppsSampling ?? false}
-						disabled={!settings.data || choose.isPending}
-						onCheckedChange={(checked) =>
-							choose.mutate({ otherAppsSampling: checked })
-						}
-					/>
-					{t("settings.otherAppsSampling")}
-				</Label>
-				<div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-					<span className="text-dim">
-						{chosenName
+		<>
+			<div>
+				<Row title={t("settings.otherAppsOpenAi")}>
+					<CopyLine text={`${origin}/v1`} />
+					<p className="text-sm text-dim">{t("settings.otherAppsOpenWebUi")}</p>
+				</Row>
+				<Row title={t("settings.otherAppsA1111")}>
+					<CopyLine text={origin} />
+					<p className="text-sm text-dim">
+						{t("settings.otherAppsSillyTavern")}
+					</p>
+				</Row>
+				<Setting
+					label={
+						chosenName
 							? t("settings.otherAppsModel", { name: chosenName })
-							: t("settings.otherAppsModelAuto")}
-					</span>
+							: t("settings.otherAppsModelAuto")
+					}
+				>
 					{chosen && (
 						<Button
 							variant="outline"
@@ -953,40 +1016,59 @@ function OtherApps() {
 							{t("settings.otherAppsModelReset")}
 						</Button>
 					)}
-				</div>
-				<div className="grid gap-3 md:grid-cols-2">
-					<div className={PANEL}>
-						<h3 className="font-medium">{t("settings.otherAppsOpenAi")}</h3>
-						<CopyLine text={`${origin}/v1`} />
-						<p className="mt-3 text-sm text-dim">
-							{t("settings.otherAppsOpenWebUi")}
-						</p>
-					</div>
-					<div className={PANEL}>
-						<h3 className="font-medium">{t("settings.otherAppsA1111")}</h3>
-						<CopyLine text={origin} />
-						<p className="mt-3 text-sm text-dim">
-							{t("settings.otherAppsSillyTavern")}
-						</p>
-					</div>
-				</div>
-				<p className="text-sm text-dim">
-					{server
-						? t("settings.otherAppsKeyServer")
-						: t("settings.otherAppsKeyLocal")}
+				</Setting>
+				<Setting
+					htmlFor={`${id}-paid`}
+					label={
+						server
+							? t("settings.otherAppsPaidServer")
+							: t("settings.otherAppsPaid")
+					}
+				>
+					<Switch
+						id={`${id}-paid`}
+						checked={settings.data?.otherAppsPaid ?? false}
+						disabled={!settings.data || choose.isPending}
+						onCheckedChange={(checked) =>
+							choose.mutate({ otherAppsPaid: checked })
+						}
+					/>
+				</Setting>
+				<Setting
+					htmlFor={`${id}-sampling`}
+					label={t("settings.otherAppsSampling")}
+				>
+					<Switch
+						id={`${id}-sampling`}
+						checked={settings.data?.otherAppsSampling ?? false}
+						disabled={!settings.data || choose.isPending}
+						onCheckedChange={(checked) =>
+							choose.mutate({ otherAppsSampling: checked })
+						}
+					/>
+				</Setting>
+			</div>
+			<p className="px-2 text-sm text-dim">
+				{server
+					? t("settings.otherAppsKeyServer")
+					: t("settings.otherAppsKeyLocal")}
+			</p>
+			{!server && (
+				<p className="px-2 text-sm text-dim">{t("settings.otherAppsDocker")}</p>
+			)}
+			{error && (
+				<p className="px-2 text-sm text-danger" role="alert">
+					{explain(error)}
 				</p>
-				{!server && (
-					<p className="text-sm text-dim">{t("settings.otherAppsDocker")}</p>
-				)}
-				{error && <p className="text-sm text-danger">{explain(error)}</p>}
-			</CardContent>
-		</Card>
+			)}
+		</>
 	);
 }
 
 /** How comparisons are shown: with the models' names, or blind until a pick. */
 function Comparisons() {
 	const { t, explain } = useI18n();
+	const id = useId();
 	const client = useQueryClient();
 	const settings = useQuery({ queryKey: ["settings"], queryFn: api.settings });
 	const save = useMutation({
@@ -994,187 +1076,260 @@ function Comparisons() {
 		onSuccess: (saved) => client.setQueryData(["settings"], saved),
 	});
 	return (
-		<Card className={SECTION}>
-			<SectionHeader
-				title={t("settings.comparisons")}
-				intro={t("settings.comparisonsIntro")}
-			/>
-			<CardContent className="flex flex-col gap-3">
-				<Label className="min-h-10 gap-3 font-normal">
-					<Switch
-						checked={settings.data?.blindPicks ?? false}
-						disabled={!settings.data || save.isPending}
-						onCheckedChange={(checked) => save.mutate(checked)}
-					/>
-					{t("settings.blindPicks")}
-				</Label>
-				{save.error && (
-					<p className="text-sm text-danger">{explain(save.error)}</p>
-				)}
-			</CardContent>
-		</Card>
+		<Group
+			title={t("settings.comparisons")}
+			intro={t("settings.comparisonsIntro")}
+		>
+			<Setting
+				label={t("settings.blindPicks")}
+				htmlFor={id}
+				hint={
+					save.error && (
+						<p className="text-danger" role="alert">
+							{explain(save.error)}
+						</p>
+					)
+				}
+			>
+				<Switch
+					id={id}
+					checked={settings.data?.blindPicks ?? false}
+					disabled={!settings.data || save.isPending}
+					onCheckedChange={(checked) => save.mutate(checked)}
+				/>
+			</Setting>
+		</Group>
 	);
 }
 
-export function Settings() {
-	const { t, explain, language, setLanguage, languages } = useI18n();
-	const id = useId();
-	// Agents are set up on the machine that runs Hatchlight.
+/** Keys of paid services: this computer's, or one's own and the server's. */
+function Keys() {
+	const { t, explain } = useI18n();
 	const server = useServerMode();
 	const can = useCan();
-	const tour = useTour();
 	const providers = useQuery({
 		queryKey: ["providers"],
 		queryFn: api.providers,
 	});
-	const languageItems = languages.map((option) => ({
-		value: option.code,
-		label: option.name,
-	}));
+	const paid = providers.data?.filter((provider) => provider.requiresKey);
 	return (
-		<div className="min-h-0 flex-1 overflow-y-auto">
-			<div className="mx-auto flex w-full max-w-[1060px] flex-col gap-6 px-4 py-8 sm:px-8 sm:py-12">
-				<PageHeader
-					eyebrow={t("settings.eyebrow")}
-					title={t("settings.title")}
-					intro={t("settings.intro")}
-				/>
-				<Card className={SECTION}>
-					<CardHeader className="flex flex-wrap items-center justify-between gap-4">
-						<h2 className={LABEL}>
-							<label htmlFor={`${id}-language`}>{t("settings.language")}</label>
-						</h2>
-						<Select
-							items={languageItems}
-							value={language}
-							onValueChange={(next: string | null) => {
-								if (next) setLanguage(next);
-							}}
+		<>
+			{providers.error && (
+				<p className="px-2 text-sm text-danger">{explain(providers.error)}</p>
+			)}
+			{!server ? (
+				<ul>
+					{providers.data?.map((provider) => (
+						<ProviderRow key={provider.id} provider={provider} editable />
+					))}
+				</ul>
+			) : (
+				<>
+					{can.paid && (
+						<Group
+							title={t("settings.yourKeys")}
+							intro={t("settings.yourKeysIntro")}
 						>
-							<SelectTrigger
-								id={`${id}-language`}
-								className="min-w-56 data-[size=default]:h-10"
-							>
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								{languages.map((option) => (
-									<SelectItem
-										key={option.code}
-										value={option.code}
-										lang={option.code}
-									>
-										{option.name}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</CardHeader>
-				</Card>
-				<Card className={SECTION}>
-					<CardHeader className="flex flex-wrap items-center justify-between gap-4">
-						<div className="flex max-w-2xl flex-col gap-2">
-							<h2 className={LABEL}>{t("tour.settingsTitle")}</h2>
-							<p className="text-sm leading-relaxed text-dim">
-								{t("tour.settingsIntro")}
-							</p>
-						</div>
-						<Button
-							variant="outline"
-							onClick={() => {
-								tour.reset();
-								tour.start("basics");
-							}}
-						>
-							{t("tour.restart")}
-						</Button>
-					</CardHeader>
-				</Card>
-				<AccountSettings />
-				<Translation />
-				<Comparisons />
-				{server ? (
-					<>
-						{can.paid && (
-							<Card data-tour="settings-keys" className={SECTION}>
-								<SectionHeader
-									title={t("settings.yourKeys")}
-									intro={t("settings.yourKeysIntro")}
-								/>
-								<CardContent className="flex flex-col gap-3">
-									{providers.error && (
-										<p className="text-sm text-danger">
-											{explain(providers.error)}
-										</p>
-									)}
-									<ul className="grid gap-3 md:grid-cols-2">
-										{providers.data
-											?.filter((provider) => provider.requiresKey)
-											.map((provider) => (
-												<ProviderRow
-													key={provider.id}
-													provider={provider}
-													editable
-													scope="personal"
-												/>
-											))}
-									</ul>
-								</CardContent>
-							</Card>
-						)}
-						<Card data-tour="settings-keys" className={SECTION}>
-							<SectionHeader
-								title={t("settings.serverKeys")}
-								intro={
-									can.owner
-										? t("settings.serverKeysIntro")
-										: t("settings.providersServer")
-								}
-							/>
-							<CardContent className="flex flex-col gap-3">
-								{providers.error && (
-									<p className="text-sm text-danger">
-										{explain(providers.error)}
-									</p>
-								)}
-								<ul className="grid gap-3 md:grid-cols-2">
-									{providers.data
-										?.filter((provider) => provider.requiresKey)
-										.map((provider) => (
-											<ProviderRow
-												key={provider.id}
-												provider={provider}
-												editable={can.owner}
-												scope="server"
-											/>
-										))}
-								</ul>
-							</CardContent>
-						</Card>
-					</>
-				) : (
-					<Card data-tour="settings-keys" className={SECTION}>
-						<SectionHeader
-							title={t("settings.providers")}
-							intro={t("settings.providersIntro")}
-						/>
-						<CardContent className="flex flex-col gap-3">
-							{providers.error && (
-								<p className="text-sm text-danger">
-									{explain(providers.error)}
-								</p>
-							)}
-							<ul className="grid gap-3 md:grid-cols-2">
-								{providers.data?.map((provider) => (
-									<ProviderRow key={provider.id} provider={provider} editable />
+							<ul>
+								{paid?.map((provider) => (
+									<ProviderRow
+										key={provider.id}
+										provider={provider}
+										editable
+										scope="personal"
+									/>
 								))}
 							</ul>
-						</CardContent>
-					</Card>
-				)}
-				<UsersSettings />
-				{server ? <AgentTokens /> : <Agents />}
-				<OtherApps />
+						</Group>
+					)}
+					<Group
+						title={t("settings.serverKeys")}
+						intro={
+							can.owner
+								? t("settings.serverKeysIntro")
+								: t("settings.providersServer")
+						}
+					>
+						<ul>
+							{paid?.map((provider) => (
+								<ProviderRow
+									key={provider.id}
+									provider={provider}
+									editable={can.owner}
+									scope="server"
+								/>
+							))}
+						</ul>
+					</Group>
+				</>
+			)}
+		</>
+	);
+}
+
+export function Settings({ section }: { section?: SettingsSection }) {
+	const { t, language, setLanguage, languages } = useI18n();
+	const id = useId();
+	// Agents are set up on the machine that runs Hatchlight.
+	const server = useServerMode();
+	const account = useAccount();
+	const tour = useTour();
+	const page = useRef<HTMLDivElement>(null);
+	const sections: { id: SettingsSection; text: string }[] = [
+		{ id: "general", text: t("settings.section.general") },
+		...(account ? [{ id: "account" as const, text: t("account.title") }] : []),
+		...(account && account.role !== "member"
+			? [{ id: "people" as const, text: t("users.title") }]
+			: []),
+		{ id: "helpers", text: t("settings.section.helpers") },
+		{ id: "keys", text: t("settings.section.keys") },
+		{ id: "agents", text: t("settings.section.agents") },
+		{ id: "apps", text: t("settings.section.apps") },
+	];
+	// A section this person does not have opens the first one.
+	const current = sections.find((one) => one.id === section)?.id ?? "general";
+	// Each section starts at its top, with its name in sight on a phone.
+	useEffect(() => {
+		if (page.current) page.current.scrollTop = 0;
+		document
+			.getElementById(`settings-to-${current}`)
+			?.scrollIntoView({ block: "nearest", inline: "nearest" });
+	}, [current]);
+	return (
+		<div ref={page} className="min-h-0 flex-1 overflow-y-auto">
+			<div className="mx-auto flex w-full max-w-[1000px] flex-col gap-5 px-4 py-6 sm:px-8 sm:py-8">
+				<PageHeader
+					title={t("settings.title")}
+					intro={t("settings.intro")}
+					quiet
+				/>
+				<div className="grid min-w-0 gap-x-8 gap-y-5 md:grid-cols-[176px_minmax(0,1fr)]">
+					<nav
+						aria-label={t("settings.sections")}
+						className="flex min-w-0 gap-0.5 overflow-x-auto md:sticky md:top-4 md:flex-col md:self-start md:overflow-visible"
+					>
+						{sections.map((one) => (
+							<a
+								key={one.id}
+								id={`settings-to-${one.id}`}
+								href={href.settingsSection(one.id)}
+								aria-current={one.id === current ? "page" : undefined}
+								className="flex min-h-10 shrink-0 items-center rounded-lg px-3 py-1.5 text-sm text-dim outline-none hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset aria-[current=page]:bg-panel-2 aria-[current=page]:text-ink"
+							>
+								{one.text}
+							</a>
+						))}
+					</nav>
+					<div className="min-w-0">
+						<Section
+							id="general"
+							current={current}
+							title={t("settings.section.general")}
+						>
+							<div>
+								<Setting
+									label={t("settings.language")}
+									htmlFor={`${id}-language`}
+								>
+									<Select
+										items={languages.map((option) => ({
+											value: option.code,
+											label: option.name,
+										}))}
+										value={language}
+										onValueChange={(next: string | null) => {
+											if (next) setLanguage(next);
+										}}
+									>
+										<SelectTrigger
+											id={`${id}-language`}
+											className="min-w-56 data-[size=default]:h-10"
+										>
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											{languages.map((option) => (
+												<SelectItem
+													key={option.code}
+													value={option.code}
+													lang={option.code}
+												>
+													{option.name}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+								</Setting>
+								<Setting
+									label={t("tour.settingsTitle")}
+									hint={t("tour.settingsIntro")}
+								>
+									<Button
+										variant="outline"
+										onClick={() => {
+											tour.reset();
+											tour.start("basics");
+										}}
+									>
+										{t("tour.restart")}
+									</Button>
+								</Setting>
+								<Comparisons />
+							</div>
+						</Section>
+						{account && (
+							<Section
+								id="account"
+								current={current}
+								title={t("account.title")}
+								intro={t("account.signedInAs", { name: account.username })}
+							>
+								<AccountSettings />
+							</Section>
+						)}
+						{account && account.role !== "member" && (
+							<Section
+								id="people"
+								current={current}
+								title={t("users.title")}
+								intro={t("users.intro")}
+							>
+								<UsersSettings />
+							</Section>
+						)}
+						<Section
+							id="helpers"
+							current={current}
+							title={t("settings.section.helpers")}
+						>
+							<Translation />
+						</Section>
+						<Section
+							id="keys"
+							current={current}
+							title={t("settings.providers")}
+							intro={server ? undefined : t("settings.providersIntro")}
+						>
+							<Keys />
+						</Section>
+						<Section
+							id="agents"
+							current={current}
+							title={t("settings.agents")}
+							intro={server ? t("tokens.intro") : t("settings.agentsIntro")}
+						>
+							{server ? <AgentTokens /> : <Agents />}
+						</Section>
+						<Section
+							id="apps"
+							current={current}
+							title={t("settings.otherApps")}
+							intro={t("settings.otherAppsIntro")}
+						>
+							<OtherApps />
+						</Section>
+					</div>
+				</div>
 			</div>
 		</div>
 	);
@@ -1274,199 +1429,213 @@ export function AgentTokens() {
 		mutationFn: api.revokeToken,
 		onSuccess: refresh,
 	});
-	const error = create.error ?? revoke.error ?? tokens.error;
+	const error = revoke.error ?? tokens.error;
 	const expiryItems = TOKEN_EXPIRY_DAYS.map((value) => ({
 		value: String(value),
 		label: expiryText(t, value),
 	}));
 
 	return (
-		<Card data-tour="settings-agents" className={SECTION}>
-			<SectionHeader title={t("settings.agents")} intro={t("tokens.intro")} />
-			<CardContent className="flex flex-col gap-5">
-				{made ? (
-					<NewToken made={made} onDone={() => setMade(null)} />
-				) : (
-					<form
-						className={`${PANEL} flex flex-col gap-4`}
-						onSubmit={(event) => {
-							event.preventDefault();
-							create.mutate();
-						}}
+		<>
+			{/* Outside its row: it is shown once, and must not be closed over. */}
+			{made && <NewToken made={made} onDone={() => setMade(null)} />}
+			<div>
+				{!made && (
+					<Row
+						keepMounted
+						alwaysAt="end"
+						title={t("tokens.new")}
+						always={
+							create.error && (
+								<p className="text-sm text-danger" role="alert">
+									{explain(create.error)}
+								</p>
+							)
+						}
 					>
-						<h3 className="font-medium">{t("tokens.new")}</h3>
-						<div className="flex flex-col gap-2">
-							<Label htmlFor={`${id}-name`} className="font-normal text-dim">
-								{t("tokens.name")}
-							</Label>
-							<Input
-								id={`${id}-name`}
-								value={name}
-								maxLength={64}
-								placeholder={t("tokens.namePlaceholder")}
-								onChange={(event) => setName(event.target.value)}
-								className="h-10 max-w-sm"
-							/>
-						</div>
-						<fieldset className="flex flex-col gap-1">
-							<legend className="mb-1 text-sm text-dim">
-								{t("tokens.scopes")}
-							</legend>
-							{offered.map((scope) => (
-								<Label key={scope} className="min-h-9 gap-3 font-normal">
-									<Checkbox
-										checked={scopes.includes(scope)}
-										onCheckedChange={(checked) =>
-											setScopes((current) =>
-												checked
-													? [...current, scope]
-													: current.filter((s) => s !== scope),
-											)
-										}
-									/>
-									{scopeText(t, scope)}
-								</Label>
-							))}
-						</fieldset>
-						<div className="flex flex-wrap items-end gap-4">
-							{scopes.includes("paid") && (
-								<div className="flex flex-col gap-2">
-									<Label
-										htmlFor={`${id}-limit`}
-										className="font-normal text-dim"
-									>
-										{t("tokens.limit")}
-									</Label>
-									<Input
-										id={`${id}-limit`}
-										type="number"
-										min={0}
-										step="any"
-										value={limit}
-										placeholder={t("tokens.noLimit")}
-										onChange={(event) => setLimit(event.target.value)}
-										aria-invalid={!validLimit}
-										className="h-10 w-32 font-mono"
-									/>
-								</div>
-							)}
+						<form
+							className="flex flex-col gap-4"
+							onSubmit={(event) => {
+								event.preventDefault();
+								create.mutate();
+							}}
+						>
 							<div className="flex flex-col gap-2">
-								<Label
-									htmlFor={`${id}-expiry`}
-									className="font-normal text-dim"
-								>
-									{t("tokens.expiry")}
-								</Label>
-								<Select
-									items={expiryItems}
-									value={String(days)}
-									onValueChange={(value: string | null) => {
-										if (value !== null) {
-											setDays(
-												value === "null"
-													? null
-													: (Number(value) as TokenExpiryDays),
-											);
-										}
-									}}
-								>
-									<SelectTrigger
-										id={`${id}-expiry`}
-										className="min-w-40 data-[size=default]:h-10"
-									>
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										{expiryItems.map((item) => (
-											<SelectItem key={item.value} value={item.value}>
-												{item.label}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							</div>
-						</div>
-						<div className="flex flex-wrap items-end gap-4">
-							<div className="flex flex-col gap-2">
-								<Label
-									htmlFor={`${id}-password`}
-									className="font-normal text-dim"
-								>
-									{t("tokens.password")}
+								<Label htmlFor={`${id}-name`} className="font-normal text-dim">
+									{t("tokens.name")}
 								</Label>
 								<Input
-									id={`${id}-password`}
-									type="password"
-									autoComplete="current-password"
-									value={password}
-									onChange={(event) => setPassword(event.target.value)}
-									className="h-10 w-64"
+									id={`${id}-name`}
+									value={name}
+									maxLength={64}
+									placeholder={t("tokens.namePlaceholder")}
+									onChange={(event) => setName(event.target.value)}
+									className="h-10 max-w-sm"
 								/>
 							</div>
-							{twoStep && (
+							<fieldset className="flex flex-col gap-1">
+								<legend className="mb-1 text-sm text-dim">
+									{t("tokens.scopes")}
+								</legend>
+								{offered.map((scope) => (
+									<Label key={scope} className="min-h-9 gap-3 font-normal">
+										<Checkbox
+											checked={scopes.includes(scope)}
+											onCheckedChange={(checked) =>
+												setScopes((current) =>
+													checked
+														? [...current, scope]
+														: current.filter((s) => s !== scope),
+												)
+											}
+										/>
+										{scopeText(t, scope)}
+									</Label>
+								))}
+							</fieldset>
+							<div className="flex flex-wrap items-end gap-4">
+								{scopes.includes("paid") && (
+									<div className="flex flex-col gap-2">
+										<Label
+											htmlFor={`${id}-limit`}
+											className="font-normal text-dim"
+										>
+											{t("tokens.limit")}
+										</Label>
+										<Input
+											id={`${id}-limit`}
+											type="number"
+											min={0}
+											step="any"
+											value={limit}
+											placeholder={t("tokens.noLimit")}
+											onChange={(event) => setLimit(event.target.value)}
+											aria-invalid={!validLimit}
+											className="h-10 w-32 font-mono"
+										/>
+									</div>
+								)}
 								<div className="flex flex-col gap-2">
 									<Label
-										htmlFor={`${id}-code`}
+										htmlFor={`${id}-expiry`}
 										className="font-normal text-dim"
 									>
-										{t("signin.code")}
+										{t("tokens.expiry")}
+									</Label>
+									<Select
+										items={expiryItems}
+										value={String(days)}
+										onValueChange={(value: string | null) => {
+											if (value !== null) {
+												setDays(
+													value === "null"
+														? null
+														: (Number(value) as TokenExpiryDays),
+												);
+											}
+										}}
+									>
+										<SelectTrigger
+											id={`${id}-expiry`}
+											className="min-w-40 data-[size=default]:h-10"
+										>
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											{expiryItems.map((item) => (
+												<SelectItem key={item.value} value={item.value}>
+													{item.label}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+								</div>
+							</div>
+							<div className="flex flex-wrap items-end gap-4">
+								<div className="flex flex-col gap-2">
+									<Label
+										htmlFor={`${id}-password`}
+										className="font-normal text-dim"
+									>
+										{t("tokens.password")}
 									</Label>
 									<Input
-										id={`${id}-code`}
-										inputMode="numeric"
-										autoComplete="one-time-code"
-										placeholder="123456"
-										value={code}
-										onChange={(event) => setCode(event.target.value)}
-										className="h-10 w-36 font-mono tracking-widest"
+										id={`${id}-password`}
+										type="password"
+										autoComplete="current-password"
+										value={password}
+										onChange={(event) => setPassword(event.target.value)}
+										className="h-10 w-64"
 									/>
 								</div>
-							)}
-						</div>
-						<Button
-							type="submit"
-							variant="aurora"
-							disabled={
-								!name.trim() ||
-								!password ||
-								(twoStep && !code.trim()) ||
-								scopes.length === 0 ||
-								!validLimit ||
-								create.isPending
-							}
-							className="self-start"
-						>
-							{t("tokens.create")}
-						</Button>
-					</form>
+								{twoStep && (
+									<div className="flex flex-col gap-2">
+										<Label
+											htmlFor={`${id}-code`}
+											className="font-normal text-dim"
+										>
+											{t("signin.code")}
+										</Label>
+										<Input
+											id={`${id}-code`}
+											inputMode="numeric"
+											autoComplete="one-time-code"
+											placeholder="123456"
+											value={code}
+											onChange={(event) => setCode(event.target.value)}
+											className="h-10 w-36 font-mono tracking-widest"
+										/>
+									</div>
+								)}
+							</div>
+							<Button
+								type="submit"
+								variant="aurora"
+								disabled={
+									!name.trim() ||
+									!password ||
+									(twoStep && !code.trim()) ||
+									scopes.length === 0 ||
+									!validLimit ||
+									create.isPending
+								}
+								className="self-start"
+							>
+								{t("tokens.create")}
+							</Button>
+						</form>
+					</Row>
 				)}
-				{(tokens.data?.length ?? 0) > 0 && (
-					<div className={PANEL}>
-						<h3 className="font-medium">{t("tokens.yours")}</h3>
-						<ul className="mt-2 flex flex-col divide-y divide-line">
-							{tokens.data?.map((token) => (
-								<li
-									key={token.id}
-									className="flex flex-wrap items-center justify-between gap-3 py-3"
-								>
-									<span className="flex min-w-0 flex-col gap-1">
-										<span className="font-medium break-all">{token.name}</span>
-										<TokenFacts token={token} />
-									</span>
-									<ConfirmButton
-										label={t("tokens.revoke")}
-										question={t("tokens.revokeQuestion", { name: token.name })}
-										confirm={t("tokens.revoke")}
-										disabled={revoke.isPending}
-										onConfirm={() => revoke.mutate(token.id)}
-									/>
-								</li>
-							))}
-						</ul>
-					</div>
-				)}
-				{error && <p className="text-sm text-danger">{explain(error)}</p>}
-			</CardContent>
-		</Card>
+			</div>
+			{(tokens.data?.length ?? 0) > 0 && (
+				<Group title={t("tokens.yours")}>
+					<ul>
+						{tokens.data?.map((token) => (
+							<li key={token.id}>
+								<Row title={token.name} aside={<TokenState token={token} />}>
+									<TokenFacts token={token} />
+									<div>
+										<ConfirmButton
+											label={t("tokens.revoke")}
+											question={t("tokens.revokeQuestion", {
+												name: token.name,
+											})}
+											confirm={t("tokens.revoke")}
+											disabled={revoke.isPending}
+											onConfirm={() => revoke.mutate(token.id)}
+										/>
+									</div>
+								</Row>
+							</li>
+						))}
+					</ul>
+				</Group>
+			)}
+			{error && (
+				<p className="px-2 text-sm text-danger" role="alert">
+					{explain(error)}
+				</p>
+			)}
+		</>
 	);
 }

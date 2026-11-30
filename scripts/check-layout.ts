@@ -230,12 +230,25 @@ try {
 				await check("models");
 				await openRows();
 				await check("models, open");
-				await open(
-					"#/settings",
-					"li[id^=model-] [data-slot=collapsible-trigger]",
-				);
-				await openRows();
-				await check("settings");
+				for (const section of [
+					"general",
+					"helpers",
+					"keys",
+					"agents",
+					"apps",
+				]) {
+					await open(
+						`#/settings/${section}`,
+						`[data-tour=settings-${section}] h2`,
+					);
+					// The rows of every section are there, shown or not.
+					await page
+						.locator("li[id^=model-] [data-slot=collapsible-trigger]")
+						.first()
+						.waitFor({ state: "attached" });
+					await openRows();
+					await check(`settings, ${section}`);
+				}
 				await open("#/ranking", "main [data-slot=card]");
 				await check("ranking");
 				await open("#/library", "main [data-slot=button]");

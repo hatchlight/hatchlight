@@ -15,17 +15,45 @@ export function scopeText(t: I18n["t"], scope: TokenScope): string {
 	}
 }
 
-/** A token's scopes, limit, spending and dates, in one line. */
-export function TokenFacts({ token }: { token: ApiTokenView }) {
-	const { t, date, number } = useI18n();
+function useUsd() {
+	const { number } = useI18n();
 	// Small limits, such as $0.015, are shown as they are.
-	const usd = (value: number) =>
+	return (value: number) =>
 		number(value, {
 			style: "currency",
 			currency: "USD",
 			minimumFractionDigits: 2,
 			maximumFractionDigits: 4,
 		});
+}
+
+/** What matters of a token at a glance: what it spent, and whether it ended. */
+export function TokenState({ token }: { token: ApiTokenView }) {
+	const { t } = useI18n();
+	const usd = useUsd();
+	return (
+		<>
+			{token.expiresAt != null && token.expiresAt < Date.now() && (
+				<span className="text-warn">{t("tokens.expired")}</span>
+			)}
+			{token.scopes.includes("paid") && (
+				<span>
+					{token.spendLimitUsd == null
+						? t("tokens.spent", { spent: usd(token.spentUsd) })
+						: t("tokens.spentOf", {
+								spent: usd(token.spentUsd),
+								limit: usd(token.spendLimitUsd),
+							})}
+				</span>
+			)}
+		</>
+	);
+}
+
+/** A token's scopes, limit, spending and dates, in one line. */
+export function TokenFacts({ token }: { token: ApiTokenView }) {
+	const { t, date } = useI18n();
+	const usd = useUsd();
 	return (
 		<span className="text-xs text-dim">
 			{[
