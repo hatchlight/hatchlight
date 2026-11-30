@@ -1174,6 +1174,12 @@ export function Composer(props: Props) {
 	const body = (
 		<div className="flex flex-col gap-[22px]">{panels[opened ?? last]}</div>
 	);
+	// What is new in the region above the prompt is at its top.
+	const region = useRef<HTMLDivElement>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: they are what brings something new
+	useEffect(() => {
+		if (region.current) region.current.scrollTop = 0;
+	}, [opened, suggestion]);
 	// The panel comes before its button: the keyboard goes to it.
 	const panelRef = useRef<HTMLElement>(null);
 	useEffect(() => {
@@ -1196,7 +1202,10 @@ export function Composer(props: Props) {
 				<div className="min-h-0 flex-1 overflow-y-auto">{props.children}</div>
 				<div className="mx-auto flex max-h-[88%] w-full max-w-[820px] shrink-0 flex-col gap-2.5 px-3 pt-2.5 pb-3 max-lg:border-t max-lg:border-[#1a1a1e] max-lg:bg-[#0c0c0f] lg:px-7 lg:pt-2 lg:pb-6">
 					{/* Whatever does not fit scrolls: the prompt is always whole. */}
-					<div className="-m-1 flex min-h-0 flex-col gap-2.5 overflow-y-auto p-1 empty:hidden">
+					<div
+						ref={region}
+						className="-m-1 flex min-h-0 flex-col gap-2.5 overflow-y-auto p-1 empty:hidden"
+					>
 						{wide && opened && (
 							<section
 								ref={panelRef}
@@ -1242,10 +1251,14 @@ export function Composer(props: Props) {
 							</section>
 						)}
 						{attached}
-						<p role="alert" className="text-sm text-danger empty:hidden">
-							{error}
-						</p>
 					</div>
+					{/* Out of what scrolls: a refusal is never missed. */}
+					<p
+						role="alert"
+						className="max-h-[20dvh] shrink-0 overflow-y-auto text-sm text-danger empty:hidden"
+					>
+						{error}
+					</p>
 					<PromptInput
 						maxHeight="min(240px, 25dvh)"
 						value={prompt}

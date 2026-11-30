@@ -787,8 +787,9 @@ export function Chat({
 			})
 			.at(0) ?? null;
 	// A sheet keeps the picture until it has gone.
-	const lastShown = useRef<LightboxItem | null>(null);
-	if (shown) lastShown.current = shown;
+	const [lastShown, setLastShown] = useState<LightboxItem | null>(null);
+	if (shown && lastShown?.assetId !== shown.assetId) setLastShown(shown);
+	const inPanel = shown ?? lastShown;
 	// Over the turns, the picture gives way to what was asked of it.
 	const giveWay = () => {
 		if (!window.matchMedia(ROOMY).matches) setSelected(null);
@@ -864,7 +865,7 @@ export function Chat({
 							inspector={{
 								content: (
 									<Inspector
-										item={shown ?? lastShown.current}
+										item={inPanel}
 										check={check}
 										onOpen={(item) => {
 											giveWay();
@@ -883,7 +884,9 @@ export function Chat({
 										}}
 										// A public demo has no model to compare with.
 										character={
-											shown && !demo ? characterOf(shown.assetId) : undefined
+											inPanel && !demo
+												? characterOf(inPanel.assetId)
+												: undefined
 										}
 									/>
 								),

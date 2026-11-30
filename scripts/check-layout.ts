@@ -18,6 +18,7 @@ const WIDTHS = [390, 820, 1024, 1440];
 /** Phones, one on its side, and small laptops in a browser's window. */
 const SHORT = [
 	[320, 568],
+	[360, 640],
 	[375, 667],
 	[844, 390],
 	[1024, 600],
@@ -331,6 +332,28 @@ try {
 			checked++;
 			if (!(await reachable()))
 				failures.push(`${where}: Generate is out of reach`);
+			// A refusal is in sight too, whatever was attached.
+			await page.route("**/api/turns", (route) =>
+				route.fulfill({
+					status: 400,
+					json: { error: "The server refused this prompt" },
+				}),
+			);
+			await page.locator("[data-tour=composer-generate]").click();
+			const alert = page.locator("main [role=alert]", { hasText: "refused" });
+			await alert.waitFor({ timeout: 5000 });
+			const told = await alert.evaluate((element) => {
+				const box = element.getBoundingClientRect();
+				return element.contains(
+					document.elementFromPoint(
+						box.left + 5,
+						box.top + Math.min(box.height / 2, 10),
+					),
+				);
+			});
+			if (!told) failures.push(`${where}: the refusal is out of sight`);
+			if (!(await reachable()))
+				failures.push(`${where}: Generate is out of reach after a refusal`);
 			await page.locator('button[id$="-more"]').click();
 			await page.waitForTimeout(400);
 			const panel = page
