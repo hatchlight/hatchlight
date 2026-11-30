@@ -31,7 +31,13 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { AccountSettings, UsersSettings, useAccount, useCan } from "./Accounts";
 import { type PolicyChange, policyChoice, snippets } from "./agents";
-import { type AgentPolicy, type AgentStatus, api, useServerMode } from "./api";
+import {
+	type AgentPolicy,
+	type AgentStatus,
+	ApiError,
+	api,
+	useServerMode,
+} from "./api";
 import { useTour } from "./GuidedTour";
 import { type I18n, useI18n } from "./i18n";
 import { ModelRow, PageHeader } from "./Models";
@@ -966,7 +972,10 @@ function Agents() {
 	const status = useQuery({ queryKey: ["agents"], queryFn: api.agents });
 	const [restart, setRestart] = useState(false);
 	const desktop = status.data?.claudeDesktop;
-	const question = useReplaceQuestion(desktop?.foreignId ?? null);
+	const question = useReplaceQuestion(
+		// Not asked where connecting would be refused whatever is answered.
+		desktop?.oldElsewhere ? null : (desktop?.foreignId ?? null),
+	);
 	const asking = question.asking !== null;
 	const choice = usePolicy(desktop?.policy ?? null);
 	const { policy } = choice;
@@ -989,6 +998,10 @@ function Agents() {
 		desktop?.current === true &&
 		desktop.policy?.allowPaid === policy?.allowPaid &&
 		(desktop.policy?.spendLimitUsd ?? null) === (policy?.spendLimitUsd ?? null);
+	const error = connect.error ?? disconnect.error;
+	// Already said of the settings themselves.
+	const refusedAsOld =
+		error instanceof ApiError && error.code === "agentOldElsewhere";
 	const buttons = desktop?.available && !desktop.problem && (
 		<AgentButtons
 			foreign={desktop.foreign}
@@ -1049,9 +1062,9 @@ function Agents() {
 									{t("settings.agentsRestart")}
 								</p>
 							)}
-							{(connect.error ?? disconnect.error) && (
+							{error && !(desktop?.oldElsewhere && refusedAsOld) && (
 								<p className="text-sm text-danger" role="alert">
-									{explain(connect.error ?? disconnect.error)}
+									{explain(error)}
 								</p>
 							)}
 						</>

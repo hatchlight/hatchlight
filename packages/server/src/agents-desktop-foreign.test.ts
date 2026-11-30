@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
+import * as fs from "node:fs/promises";
 import {
 	mkdir,
 	mkdtemp,
@@ -259,6 +260,20 @@ describe("a server of another's in Claude Desktop", () => {
 			token: { ...LEGACY, args: ["mcp", "--token=t"] },
 			variable: { ...LEGACY, env: { [TOKEN]: "t" } },
 			"new variable": { ...LEGACY, env: { HATCHLIGHT_URL: "https://a" } },
+			"variables given to env, through WSL": {
+				command: "wsl.exe",
+				args: [
+					...["-d", "U", "-e", "env", `${TOKEN}=T`],
+					...[`${envVariable(OLD, "URL")}=U`, `/opt/${OLD}`, "mcp"],
+				],
+			},
+			"a variable given to env": {
+				command: "/usr/bin/env",
+				args: [`${TOKEN}=T`, `/opt/${OLD}`, "mcp"],
+			},
+			"an address of its own": { ...LEGACY, url: "https://a" },
+			"an address by another name": { ...LEGACY, serverUrl: "https://a" },
+			headers: { ...LEGACY, headers: {} },
 			"variable passed on": { ...LEGACY, env: { WSLENV: `X:${TOKEN}/p` } },
 		};
 		const REFUSED = [400, "agentOldElsewhere"];
@@ -296,6 +311,24 @@ describe("a server of another's in Claude Desktop", () => {
 				});
 			}
 		}
+
+		test("folders given to env are not that", async () => {
+			const d = await desktop();
+			await d.put({
+				[OLD]: {
+					command: "/usr/bin/env",
+					args: [
+						...[`${envVariable(OLD, "MODELS_DIR")}=/HATCHLIGHT_TOKEN=/m`],
+						...["OTHER_TOKEN=t", `/opt/${OLD}`, "mcp"],
+					],
+				},
+			});
+			expect(await d.status()).toMatchObject({
+				connected: true,
+				oldElsewhere: false,
+			});
+			expect(await d.call("PUT", FREE)).toEqual([204, null]);
+		});
 
 		test("another's under that name does not count", async () => {
 			const d = await desktop();
@@ -424,6 +457,19 @@ describe("a server of another's in Claude Desktop", () => {
 			...written(),
 			args: [{ toString: 1 }],
 		},
+		"a token given to env through WSL": {
+			command: "wsl.exe",
+			args: [
+				"-d",
+				"U",
+				"-e",
+				"env",
+				"HATCHLIGHT_TOKEN=t",
+				"/o/hatchlight",
+				"mcp",
+			],
+		},
+		"a token given after its own words": written(["hatchlight_token=t"]),
 		"a token passed on to WSL": {
 			...written(),
 			env: { WSLENV: "X/p:HATCHLIGHT_TOKEN/u" },
@@ -711,6 +757,12 @@ describe("this app's own in Claude Desktop, as any version wrote it", () => {
 		}
 	});
 
+	test("a word that is only a variable's name sets none", async () => {
+		const d = await desktop();
+		await d.put({ hatchlight: written(["HATCHLIGHT_TOKEN"]) });
+		expect(await d.status()).toMatchObject({ connected: true, foreign: false });
+	});
+
 	test("a program is the one of now whatever its name, with other data", async () => {
 		const launch = { command: "/opt/any", args: ["mcp", "--data-dir", "/now"] };
 		const d = await desktop(launch);
@@ -811,6 +863,61 @@ describe("settings another program changes meanwhile", () => {
 				);
 			});
 		}
+
+		const backupOf = (path: string) =>
+			readFile(`${path}.before-hatchlight`, "utf8").catch(() => null);
+
+		for (const first of [null, "first"]) {
+			const kept = first === null ? "none" : "one";
+			test(`a write leaves a copy, where there was ${kept}: ${name}`, async () => {
+				const r = await racing();
+				await writeFile(r.path, own);
+				if (first) await writeFile(`${r.path}.before-hatchlight`, first);
+				await act(r.agents);
+				expect(await backupOf(r.path)).toBe(first ?? own);
+				expect((await readdir(r.folder)).sort()).toEqual([
+					...["settings.json", "settings.json.before-hatchlight"],
+				]);
+			});
+		}
+
+		test(`another program's copy, made meanwhile, stays: ${name}`, async () => {
+			// With what it copied replaced, so this is refused, and not.
+			for (const refused of [true, false]) {
+				const r = await racing();
+				await writeFile(r.path, own);
+				r.during(() => {
+					writeFileSync(`${r.path}.before-hatchlight`, "another's");
+					if (refused) writeFileSync(r.path, OTHERS);
+				});
+				const done = await act(r.agents).then(
+					() => null,
+					(error) => error.code,
+				);
+				expect(done).toBe(refused ? "agentSettingsChanged" : null);
+				expect(await backupOf(r.path)).toBe("another's");
+				expect((await readdir(r.folder)).sort()).toEqual([
+					...["settings.json", "settings.json.before-hatchlight"],
+				]);
+			}
+		});
+
+		test(`a copy that cannot be made stops the write: ${name}`, async () => {
+			const r = await racing();
+			await writeFile(r.path, own);
+			const real = fs.copyFile;
+			const copy = spyOn(fs, "copyFile").mockImplementation((async () => {
+				throw Object.assign(new Error("no space"), { code: "ENOSPC" });
+			}) as typeof real);
+			const said = await act(r.agents).then(
+				() => null,
+				(error) => error.code,
+			);
+			copy.mockRestore();
+			expect(said).toBe("ENOSPC");
+			expect(await readFile(r.path, "utf8")).toBe(own);
+			expect(await readdir(r.folder)).toEqual(["settings.json"]);
+		});
 
 		test(`a copy from before stays: ${name}`, async () => {
 			const r = await racing();

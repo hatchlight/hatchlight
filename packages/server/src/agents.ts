@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 import {
+	constants,
 	copyFile,
 	lstat,
 	mkdir,
@@ -533,15 +534,22 @@ function isDesktopStart(words: string[], options: string[]): boolean {
 }
 
 /** Whether an entry of Claude Desktop's may use a server elsewhere. */
-function usesElsewhere({ command, args, env }: Record<string, unknown>) {
-	const words = [command, ...(Array.isArray(args) ? args : [])];
+function usesElsewhere(entry: Record<string, unknown>) {
+	const { command, args, env } = entry;
+	const words = [command, ...(Array.isArray(args) ? args : [])].filter(
+		(word) => typeof word === "string",
+	);
 	const set = isTable(env) ? env : {};
 	// WSLENV passes on to Linux, by name, variables of Windows' own.
 	const passed = typeof set.WSLENV === "string" ? set.WSLENV.split(/[:/]/) : [];
 	return (
-		words.some(
-			(word) => typeof word === "string" && /^--(url|token)(=|$)/.test(word),
-		) ||
+		[entry.url, entry.serverUrl, entry.headers].some((v) => v !== undefined) ||
+		words.some((word) => /^--(url|token)(=|$)/.test(word)) ||
+		// As `env` is given them: NAME=value.
+		words.some((word) => {
+			const [name = "", ...value] = word.split("=");
+			return value.length > 0 && REMOTE_VARIABLE.test(name);
+		}) ||
 		[...Object.keys(set), ...passed].some((name) => REMOTE_VARIABLE.test(name))
 	);
 }
@@ -558,8 +566,6 @@ function isOursInDesktop(entry: unknown, desktop: Launch): boolean {
 	const { command, args, env, type = "stdio" } = entry;
 	if (typeof command !== "string" || !Array.isArray(args)) return false;
 	if (!args.every(isPlain) || type !== "stdio") return false;
-	const other = [entry.url, entry.serverUrl, entry.headers];
-	if (other.some((value) => value !== undefined)) return false;
 	if (!isTable(env ?? {}) || usesElsewhere(entry)) return false;
 	const given = [command, ...args.map(String)];
 	const now = [desktop.command, ...desktop.args];
@@ -784,6 +790,11 @@ async function readServers(path: string, owner: AgentId): Promise<Servers> {
  * first time, what was there is kept beside it. Refused when the file is no
  * longer the `text` that was read. That leaves a moment between the last look and
  * the writing, as nothing can lock the file: it narrows it, and does not close it.
+ *
+ * The copy is made in that moment too, which makes it longer the first time:
+ * made sooner, a refused write would leave one of settings it did not change.
+ * One that is there, whoever made it, is never written over nor removed. So
+ * one stays when the renaming fails after it, or if it was cut short.
  */
 async function writeConfig(
 	path: string,
@@ -795,23 +806,26 @@ async function writeConfig(
 	const target = await realpath(path).catch(() => path);
 	const before = await stat(target).catch(() => null);
 	const backup = `${target}.before-hatchlight`;
-	const kept = before !== null && !(await exists(backup));
-	if (kept) await copyFile(target, backup);
 	const tmp = `${target}.${crypto.randomUUID()}.tmp`;
 	try {
 		await writeFile(tmp, `${JSON.stringify(config, null, 2)}\n`, {
 			mode: before ? before.mode & 0o777 : 0o600,
 		});
 		const now = await readFile(path, "utf8").catch((error) => {
-			if (error.code === "ENOENT") return "";
+			if (error.code === "ENOENT") return null;
 			throw error;
 		});
-		if (now.replace(/^\uFEFF/, "") !== text) throw settingsChanged(agent);
+		if ((now ?? "").replace(/^\uFEFF/, "") !== text) {
+			throw settingsChanged(agent);
+		}
+		if (now !== null) {
+			await copyFile(target, backup, constants.COPYFILE_EXCL).catch((error) => {
+				if (error.code !== "EEXIST") throw error;
+			});
+		}
 		await rename(tmp, target);
 	} catch (error) {
 		await rm(tmp, { force: true });
-		// Nothing was changed, so there is nothing to keep yet.
-		if (kept) await rm(backup, { force: true });
 		throw error;
 	}
 }
