@@ -143,7 +143,7 @@ export function HubOpen({ target }: { target: HubTarget | null }) {
 	const ended = started ? end : undefined;
 	const downloading = start.isPending || (started && !ended);
 
-	// A model the catalog has: its card, with the variant that fits.
+	// A model the catalog has: its row, with the variant that fits.
 	useEffect(() => {
 		if (found?.kind === "catalog") redirect(href.model(found.modelId));
 	}, [found]);

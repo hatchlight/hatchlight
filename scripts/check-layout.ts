@@ -105,7 +105,9 @@ const spills = (page: Page): Promise<string[]> =>
 			if (box.width < 2 || box.height < 2 || element.closest(".sr-only"))
 				continue;
 			const card = element
-				.closest("[data-slot=card], [role=dialog], [role=alertdialog]")
+				.closest(
+					"[data-row], [data-slot=card], [role=dialog], [role=alertdialog]",
+				)
 				?.getBoundingClientRect();
 			if (card && (box.right > card.right + 1 || box.left < card.left - 1))
 				found.push(`${name(element)} leaves its card`);
@@ -144,6 +146,14 @@ const spills = (page: Page): Promise<string[]> =>
 					break;
 				}
 			}
+		}
+		for (const element of document.querySelectorAll("main, main *")) {
+			if (
+				getComputedStyle(element).overflowY === "auto" &&
+				element.clientHeight > 300 &&
+				element.scrollWidth > element.clientWidth + 1
+			)
+				found.push("The page scrolls sideways");
 		}
 		return [...new Set(found)];
 	});
@@ -198,20 +208,27 @@ try {
 					await page.goto(`${base}/${hash}`);
 					await page.locator(ready).first().waitFor();
 				};
+				// Every row open, and what opens inside: they have texts too.
+				const openRows = async () => {
+					for (let depth = 0; depth < 2; depth++) {
+						await page.evaluate(() => {
+							for (const trigger of document.querySelectorAll<HTMLElement>(
+								"[data-row] [data-slot=collapsible-trigger][aria-expanded=false]",
+							))
+								trigger.click();
+						});
+						await page.waitForTimeout(100);
+					}
+				};
 				await open("#/models", "li[id^=model-]");
 				await check("models");
-				// Every row open: what they hide has texts too.
-				await page.evaluate(() => {
-					for (const trigger of document.querySelectorAll<HTMLElement>(
-						"[data-row] > * > [data-slot=collapsible-trigger][aria-expanded=false]",
-					))
-						trigger.click();
-				});
+				await openRows();
 				await check("models, open");
 				await open(
 					"#/settings",
 					"li[id^=model-] [data-slot=collapsible-trigger]",
 				);
+				await openRows();
 				await check("settings");
 				await open("#/ranking", "main [data-slot=card]");
 				await check("ranking");

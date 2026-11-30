@@ -170,9 +170,13 @@ function visible(name: string): HTMLElement | null {
 
 /** Opens the closed row that holds what the step points at, if one does. */
 function openRowOf(name: string): void {
-	const trigger = document
-		.querySelector(`[data-row] [data-tour="${name}"]`)
-		?.closest("[data-row]")
+	const target = document.querySelector(
+		`[data-row] [data-tour="${name}"], [data-row][data-tour="${name}"]`,
+	);
+	// Not for this person: opening the row would not show it.
+	if (!target || target.closest(".hidden")) return;
+	const trigger = target
+		.closest("[data-row]")
 		?.querySelector<HTMLElement>("[data-slot=collapsible-trigger]");
 	if (trigger?.getAttribute("aria-expanded") === "false") trigger.click();
 }

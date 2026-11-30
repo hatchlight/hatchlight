@@ -155,8 +155,53 @@ export function ModelFolders() {
 		<Row
 			heading="h2"
 			keepMounted
+			always={
+				<>
+					{can.admin &&
+						suggestions.data?.map((found) => (
+							<div
+								key={found.path}
+								className="flex flex-wrap items-center gap-x-4 gap-y-2 text-dim"
+							>
+								<p className="min-w-0 flex-1 basis-60 text-sm">
+									{t("folders.found", {
+										app: appText(t, found.app),
+										path: found.path,
+									})}
+								</p>
+								<Button
+									variant="secondary"
+									onClick={() => add.mutate(found.path)}
+									disabled={add.isPending}
+									aria-label={t("folders.useNamed", { path: found.path })}
+								>
+									{t("folders.use")}
+								</Button>
+							</div>
+						))}
+					{(add.isPending || rescan.isPending) && (
+						<p className="text-sm text-dim" role="status">
+							{t("folders.reading")}
+						</p>
+					)}
+					{(add.error || rescan.error || folders.error) && (
+						<p className="text-sm text-danger" role="alert">
+							{explain(add.error ?? rescan.error ?? folders.error)}
+						</p>
+					)}
+				</>
+			}
 			title={t("folders.title")}
-			aside={folders.data ? number(linked.length) : undefined}
+			aside={
+				folders.data && (
+					<>
+						{linked.some((folder) => !folder.available) && (
+							<span className="text-warn">{t("folders.unavailable")}</span>
+						)}
+						<span>{number(linked.length)}</span>
+					</>
+				)
+			}
 		>
 			<p className="text-sm leading-relaxed text-dim">{t("folders.intro")}</p>
 			{can.admin && (
@@ -177,28 +222,6 @@ export function ModelFolders() {
 					)}
 				</div>
 			)}
-			{can.admin &&
-				suggestions.data?.map((found) => (
-					<div
-						key={found.path}
-						className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-dashed border-line px-4 py-3"
-					>
-						<p className="min-w-0 flex-1 basis-60 text-sm">
-							{t("folders.found", {
-								app: appText(t, found.app),
-								path: found.path,
-							})}
-						</p>
-						<Button
-							variant="secondary"
-							onClick={() => add.mutate(found.path)}
-							disabled={add.isPending}
-							aria-label={t("folders.useNamed", { path: found.path })}
-						>
-							{t("folders.use")}
-						</Button>
-					</div>
-				))}
 			{adding && (
 				<form
 					className="flex flex-col gap-3"
@@ -236,16 +259,6 @@ export function ModelFolders() {
 						</Button>
 					</div>
 				</form>
-			)}
-			{(add.isPending || rescan.isPending) && (
-				<p className="text-sm text-dim" role="status">
-					{t("folders.reading")}
-				</p>
-			)}
-			{(add.error || rescan.error || folders.error) && (
-				<p className="text-sm text-danger">
-					{explain(add.error ?? rescan.error ?? folders.error)}
-				</p>
 			)}
 			{folders.data && linked.length === 0 && !adding && (
 				<p className="text-sm text-dim">{t("folders.empty")}</p>

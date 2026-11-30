@@ -15,6 +15,7 @@ export function Row({
 	title,
 	aside,
 	always,
+	alwaysAt = "start",
 	defaultOpen = false,
 	keepMounted = false,
 	tour,
@@ -26,6 +27,8 @@ export function Row({
 	/** Said at the end of the line, or under the title when it is narrow. */
 	aside?: ReactNode;
 	always?: ReactNode;
+	/** Where that goes once open: near the buttons that bring it about. */
+	alwaysAt?: "start" | "end";
 	defaultOpen?: boolean;
 	/** Keeps what is inside while closed, such as a form half filled in. */
 	keepMounted?: boolean;
@@ -41,6 +44,11 @@ export function Row({
 		setAsked(defaultOpen);
 		if (defaultOpen) setOpen(true);
 	}
+	const pinned = always && (
+		<div className="flex flex-col gap-2 pr-2 pb-3 pl-8.5 empty:hidden">
+			{always}
+		</div>
+	);
 	return (
 		<Collapsible
 			open={open}
@@ -67,16 +75,13 @@ export function Row({
 					</span>
 				</CollapsibleTrigger>
 			</Heading>
-			{always && (
-				<div className="flex flex-col gap-2 pr-2 pb-3 pl-8.5 empty:hidden">
-					{always}
-				</div>
-			)}
+			{alwaysAt === "start" && pinned}
 			<CollapsibleContent keepMounted={keepMounted}>
 				<div className="flex min-w-0 flex-col gap-4 pt-1 pr-2 pb-5 pl-2 sm:pl-8.5">
 					{children}
 				</div>
 			</CollapsibleContent>
+			{alwaysAt === "end" && pinned}
 		</Collapsible>
 	);
 }

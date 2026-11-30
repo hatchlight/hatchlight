@@ -6,7 +6,11 @@ import type {
 	LocalModelsView,
 	LocalModelTask,
 } from "@hatchlight/core/types";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import {
+	type UseMutationResult,
+	useMutation,
+	useQuery,
+} from "@tanstack/react-query";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Row } from "@/components/row";
@@ -429,6 +433,7 @@ export function ModelRow({
 		>
 			<Row
 				defaultOpen={focused}
+				alwaysAt="end"
 				title={
 					<>
 						<span className="font-medium">{model.name}</span>{" "}
@@ -446,22 +451,32 @@ export function ModelRow({
 						{badges}
 						{installed ? (
 							<span className="text-good">{t("models.installed")}</span>
+						) : partial > 0 && !active ? (
+							<span>
+								{t("models.note.leftToDownload", {
+									size: bytes(toDownload),
+								})}
+							</span>
 						) : recommended ? (
 							<span className="text-gold">{t("models.badge.recommended")}</span>
 						) : (
 							<FitText model={model} />
 						)}
-						<span className="font-mono text-xs">{bytes(model.size)}</span>
+						{(installed || active || partial <= 0) && (
+							<span className="font-mono text-xs">{bytes(model.size)}</span>
+						)}
 					</>
 				}
 				always={
 					<>
 						{active && <Progress model={model} />}
 						{installed && !model.ready && !active && (
-							<p className="text-sm text-danger">{t("models.engineMissing")}</p>
+							<p className="text-sm text-danger" role="status">
+								{t("models.engineMissing")}
+							</p>
 						)}
 						{model.error && !active && (
-							<p className="text-sm text-danger">
+							<p className="text-sm text-danger" role="alert">
 								{t("models.installStopped", {
 									error: explain({
 										message: model.error,
@@ -471,7 +486,11 @@ export function ModelRow({
 								})}
 							</p>
 						)}
-						{error && <p className="text-sm text-danger">{explain(error)}</p>}
+						{error && (
+							<p className="text-sm text-danger" role="alert">
+								{explain(error)}
+							</p>
+						)}
 						{active && can.admin && (
 							<div>
 								<Button
@@ -500,7 +519,7 @@ export function ModelRow({
 					))}
 				</ul>
 				{/* Language models write: they have no pictures to show. */}
-				{model.media !== "text" && model.demos.length > 0 && (
+				{model.media !== "text" && (
 					<div className="max-w-lg overflow-hidden rounded-xl">
 						<Demos model={model} />
 					</div>
@@ -689,10 +708,13 @@ const BACKEND_NAMES: Record<
 /** What Hatchlight found on this computer, what it runs models with, and where it keeps them. */
 function Machine({ view }: { view: LocalModelsView }) {
 	const can = useCan();
-	const { t, bytes } = useI18n();
+	const { t, bytes, explain } = useI18n();
 	const { hardware, engines, disk } = view;
 	const live = useFolderMove();
-	const moving = live !== null || disk.moving != null;
+	const moving = live ?? disk.moving;
+	const move = useMutation({
+		mutationFn: (path: string) => api.moveModels(path),
+	});
 	const gpu = hardware.gpus.toSorted(
 		(a, b) => b.memoryBytes - a.memoryBytes,
 	)[0];
@@ -700,12 +722,37 @@ function Machine({ view }: { view: LocalModelsView }) {
 		<Row
 			tour="models-machine"
 			heading="h2"
-			// Moving the models, or failing to, is not hidden.
-			defaultOpen={moving || disk.moveError != null || engines.length === 0}
+			keepMounted
 			title={
-				gpu
-					? `${gpu.name} · ${bytes(gpu.memoryBytes)}`
-					: t("models.machine.noGpu")
+				<>
+					{t("models.machine.computer")}{" "}
+					<span className="text-dim">
+						{gpu
+							? `${gpu.name} · ${bytes(gpu.memoryBytes)}`
+							: t("models.machine.noGpu")}
+					</span>
+				</>
+			}
+			// Moving the models, or failing to, is not hidden.
+			always={
+				<>
+					{engines.length === 0 && (
+						<p className="text-sm text-danger">
+							{t("models.machine.noEngine")}
+						</p>
+					)}
+					{can.admin && moving && <Moving moving={moving} />}
+					{can.admin && !moving && move.error && (
+						<p className="text-sm text-danger" role="alert">
+							{explain(move.error)}
+						</p>
+					)}
+					{can.admin && !moving && !move.error && disk.moveError && (
+						<p className="text-sm text-danger" role="alert">
+							{explain(disk.moveError)}
+						</p>
+					)}
+				</>
 			}
 			aside={`${t("models.disk.free")}: ${bytes(disk.freeBytes)}`}
 		>
@@ -770,7 +817,9 @@ function Machine({ view }: { view: LocalModelsView }) {
 					<dd className="font-mono text-lg">{bytes(disk.freeBytes)}</dd>
 				</div>
 				{/* Where the server keeps its files is for those who run it. */}
-				{can.admin && <Folder disk={disk} />}
+				{can.admin && (
+					<Folder disk={disk} moving={moving != null} move={move} />
+				)}
 			</dl>
 		</Row>
 	);
@@ -826,7 +875,7 @@ function Catalog({ view, focus }: { view: LocalModelsView; focus?: string }) {
 		requestAnimationFrame(() =>
 			document
 				.getElementById(`model-${focus}`)
-				?.scrollIntoView({ block: "center", behavior: "smooth" }),
+				?.scrollIntoView({ block: "start", behavior: "smooth" }),
 		);
 	}, [focus]);
 	// The prompt translator is set up in Settings, not offered here.
@@ -869,6 +918,7 @@ function Catalog({ view, focus }: { view: LocalModelsView; focus?: string }) {
 	];
 	return (
 		<div className="flex flex-col gap-3">
+			<h2 className="sr-only">{t("models.title")}</h2>
 			<fieldset
 				data-tour="models-catalog"
 				className="flex flex-wrap items-center gap-x-4"
@@ -933,49 +983,60 @@ function Catalog({ view, focus }: { view: LocalModelsView; focus?: string }) {
 	);
 }
 
+/** The models on their way to another folder. */
+function Moving({
+	moving,
+}: {
+	moving: NonNullable<LocalModelsView["disk"]["moving"]>;
+}) {
+	const { t, bytes } = useI18n();
+	const percent = Math.round(
+		(moving.movedBytes / Math.max(moving.totalBytes, 1)) * 100,
+	);
+	const label = t("models.folder.moving", { path: moving.to });
+	return (
+		<>
+			<p className="truncate text-sm" title={moving.to} role="status">
+				{label}
+			</p>
+			<Bar value={percent} label={label} />
+			<p className="font-mono text-xs text-dim">
+				{t("models.folder.moved", {
+					moved: bytes(moving.movedBytes),
+					total: bytes(moving.totalBytes),
+				})}
+			</p>
+		</>
+	);
+}
+
 /** Where the models are kept, and a way to move them to another folder. */
-function Folder({ disk }: { disk: LocalModelsView["disk"] }) {
-	const { t, bytes, explain } = useI18n();
-	const live = useFolderMove();
+function Folder({
+	disk,
+	moving,
+	move,
+}: {
+	disk: LocalModelsView["disk"];
+	moving: boolean;
+	/** Kept by the row, which shows its error even while closed. */
+	move: UseMutationResult<unknown, Error, string>;
+}) {
+	const { t, bytes } = useI18n();
 	// A path typed in a browser would name a folder on the server.
 	const server = useServerMode();
-	const changeable = disk.changeable && !server;
-	const moving = live ?? disk.moving;
+	const changeable = disk.changeable && !server && !moving;
 	const [editing, setEditing] = useState(false);
 	const [path, setPath] = useState(disk.path);
-	const move = useMutation({
-		mutationFn: () => api.moveModels(path),
-		onSuccess: () => setEditing(false),
-	});
-	const percent = moving
-		? Math.round((moving.movedBytes / Math.max(moving.totalBytes, 1)) * 100)
-		: 0;
 	return (
 		<div className="flex min-w-0 flex-col gap-2 border-t border-line pt-6 sm:col-span-2">
 			<dt className={LABEL}>{t("models.disk.path")}</dt>
 			<dd>
-				{moving ? (
-					<div className="flex flex-col gap-2">
-						<p className="truncate text-sm" title={moving.to}>
-							{t("models.folder.moving", { path: moving.to })}
-						</p>
-						<Bar
-							value={percent}
-							label={t("models.folder.moving", { path: moving.to })}
-						/>
-						<p className="font-mono text-xs text-dim">
-							{t("models.folder.moved", {
-								moved: bytes(moving.movedBytes),
-								total: bytes(moving.totalBytes),
-							})}
-						</p>
-					</div>
-				) : editing ? (
+				{editing && !moving ? (
 					<form
 						className="flex flex-col gap-3"
 						onSubmit={(event) => {
 							event.preventDefault();
-							move.mutate();
+							move.mutate(path, { onSuccess: () => setEditing(false) });
 						}}
 					>
 						<Input
@@ -989,9 +1050,6 @@ function Folder({ disk }: { disk: LocalModelsView["disk"] }) {
 						<p className="text-xs leading-relaxed text-dim">
 							{t("models.folder.hint", { size: bytes(disk.usedBytes) })}
 						</p>
-						{move.error && (
-							<p className="text-sm text-danger">{explain(move.error)}</p>
-						)}
 						<div className="flex flex-wrap gap-2">
 							<Button type="submit" disabled={move.isPending || !path.trim()}>
 								{t("models.folder.move")}
@@ -1027,9 +1085,6 @@ function Folder({ disk }: { disk: LocalModelsView["disk"] }) {
 							</Button>
 						)}
 					</div>
-				)}
-				{disk.moveError && !moving && !editing && (
-					<p className="mt-2 text-sm text-danger">{explain(disk.moveError)}</p>
 				)}
 			</dd>
 		</div>

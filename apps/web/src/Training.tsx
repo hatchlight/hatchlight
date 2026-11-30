@@ -889,3 +889,30 @@ export function TrainPanel() {
 		</section>
 	);
 }
+
+/** A training under way or failed, in a few lines, where its panel is closed. */
+export function TrainingNow() {
+	const { t, explain } = useI18n();
+	const status = useQuery({ queryKey: ["trainer"], queryFn: api.trainer });
+	const training = status.data?.training;
+	if (training?.state === "running") {
+		const stage = stageText(t, training.stage);
+		const fraction = training.steps > 0 ? training.step / training.steps : 0;
+		return (
+			<>
+				<p className="text-sm text-dim">
+					{training.name} · {stage}
+				</p>
+				<Bar value={fraction * 100} label={stage} />
+			</>
+		);
+	}
+	if (training?.state !== "failed") return null;
+	return (
+		<p className="text-sm text-danger">
+			{training.error
+				? explain(training.error)
+				: t("training.failed", { name: training.name })}
+		</p>
+	);
+}

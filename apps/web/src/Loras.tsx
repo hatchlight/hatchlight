@@ -27,7 +27,7 @@ import { useCan } from "./Accounts";
 import { api, useDemo } from "./api";
 import { type I18n, useI18n } from "./i18n";
 import { LinkedLabel } from "./ModelFolders";
-import { ConfirmButton, TrainPanel } from "./Training";
+import { ConfirmButton, TrainingNow, TrainPanel } from "./Training";
 
 /** A LoRA chosen for the next picture, and how strongly. */
 export interface ChosenLora {
@@ -135,6 +135,29 @@ export function LoraShelf() {
 			tour="lora-shelf"
 			heading="h2"
 			keepMounted
+			always={
+				<>
+					{adding && (
+						<p className="text-sm text-dim" role="status">
+							{t("loras.adding", {
+								name: adding.name,
+								size: bytes(adding.size),
+							})}
+						</p>
+					)}
+					{add.error && (
+						<p className="text-sm text-danger" role="alert">
+							{explain(add.error)}
+						</p>
+					)}
+					{loras.error && (
+						<p className="text-sm text-danger" role="alert">
+							{explain(loras.error)}
+						</p>
+					)}
+					{can.train && <TrainingNow />}
+				</>
+			}
 			title={t("loras.title")}
 			aside={loras.data ? i18n.number(loras.data.length) : undefined}
 		>
@@ -179,20 +202,6 @@ export function LoraShelf() {
 					<CollapsibleContent>
 						<TrainPanel />
 					</CollapsibleContent>
-				)}
-				{adding && (
-					<p className="text-sm text-dim" role="status">
-						{t("loras.adding", {
-							name: adding.name,
-							size: bytes(adding.size),
-						})}
-					</p>
-				)}
-				{add.error && (
-					<p className="text-sm text-danger">{explain(add.error)}</p>
-				)}
-				{loras.error && (
-					<p className="text-sm text-danger">{explain(loras.error)}</p>
 				)}
 				{loras.data && loras.data.length === 0 && !adding && (
 					<p className="text-sm text-dim">{t("loras.empty")}</p>

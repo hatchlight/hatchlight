@@ -100,7 +100,7 @@ shows the same session with every setting. It asks before anything paid and
 keeps to a spend limit. Write in your own language: each model gets the prompt
 in the words it understands, and **Improve prompt** turns a short idea into a
 detailed one. The language models that do this on your computer are chosen
-in **Settings**, as cards to install: Qwen3 4B writes, and Qwen2.5-VL or
+in **Settings**, as a list to install from: Qwen3 4B writes, and Qwen2.5-VL or
 Qwen3-VL (4B or 8B) look at pictures.
 
 ![Hatchlight: a chat with the assistant, showing three takes of a fox in the snow from three models on this computer](.github/assets/chat.webp)

@@ -354,7 +354,7 @@ interface Job {
 }
 
 /**
- * The language models this computer can run, as cards like the Models
+ * The language models this computer can run, as rows like the Models
  * screen's: installed here, and chosen for the job each does.
  */
 function LanguageModels({

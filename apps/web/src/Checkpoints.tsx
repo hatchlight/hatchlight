@@ -204,6 +204,28 @@ export function CheckpointShelf() {
 		<Row
 			heading="h2"
 			keepMounted
+			always={
+				<>
+					{adding && (
+						<p className="text-sm text-dim" role="status">
+							{t("checkpoints.adding", {
+								name: adding.name,
+								size: bytes(adding.size),
+							})}
+						</p>
+					)}
+					{add.error && (
+						<p className="text-sm text-danger" role="alert">
+							{explain(add.error)}
+						</p>
+					)}
+					{checkpoints.error && (
+						<p className="text-sm text-danger" role="alert">
+							{explain(checkpoints.error)}
+						</p>
+					)}
+				</>
+			}
 			title={t("checkpoints.title")}
 			aside={
 				checkpoints.data ? i18n.number(checkpoints.data.length) : undefined
@@ -234,18 +256,6 @@ export function CheckpointShelf() {
 					if (file) add.mutate(file);
 				}}
 			/>
-			{adding && (
-				<p className="text-sm text-dim" role="status">
-					{t("checkpoints.adding", {
-						name: adding.name,
-						size: bytes(adding.size),
-					})}
-				</p>
-			)}
-			{add.error && <p className="text-sm text-danger">{explain(add.error)}</p>}
-			{checkpoints.error && (
-				<p className="text-sm text-danger">{explain(checkpoints.error)}</p>
-			)}
 			{checkpoints.data && checkpoints.data.length === 0 && !adding && (
 				<p className="text-sm text-dim">{t("checkpoints.empty")}</p>
 			)}
