@@ -191,7 +191,8 @@ bunx hatchlight generate "a lighthouse at dusk" -m local/sdxl-turbo -o out/
 claude mcp add hatchlight -- bunx hatchlight mcp
 ```
 
-In the app, **Settings > Use with AI agents** connects Claude Desktop for you.
+In the app, **Settings > Use with AI agents** connects Claude Desktop, Claude
+Code, Cursor and Codex, or shows what to run or paste, as it does for VS Code.
 [Command line and agents](docs/command-line.md) covers every command, setting
 up from the terminal, and spending limits for agents.
 

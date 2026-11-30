@@ -1,5 +1,7 @@
+import { createHmac, randomBytes } from "node:crypto";
 import {
 	copyFile,
+	lstat,
 	mkdir,
 	readdir,
 	readFile,
@@ -9,7 +11,7 @@ import {
 	stat,
 	writeFile,
 } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { delimiter, dirname, posix, resolve, win32 } from "node:path";
 import {
 	APP_NAME,
 	appEnv,
@@ -17,6 +19,14 @@ import {
 	LEGACY_NAME,
 	ValidationError,
 } from "@hatchlight/core";
+import {
+	explainFailure,
+	type FoundProgram,
+	findProgram,
+	type ProgramResult,
+	programEnv,
+	runProgram,
+} from "./agent-programs";
 
 /** How a program starts `hatchlight mcp`. */
 export interface Launch {
@@ -39,6 +49,79 @@ export interface AgentsSetup {
 	/** Where Claude Desktop keeps its settings, or null if unknown here. */
 	claudeDesktopConfig: string | null;
 	/** The shell the Claude Code command is written for. */
+	shell: "posix" | "powershell";
+	/**
+	 * The agents connected one by one, besides Claude Desktop, as they
+	 * are now: one may be installed while this runs.
+	 */
+	targets?: () => Promise<AgentTarget[]>;
+}
+
+/** The agents' names; they are also what may be asked for. */
+const AGENT_NAMES = {
+	"claude-code": "Claude Code",
+	cursor: "Cursor",
+	vscode: "VS Code",
+	codex: "Codex",
+} as const;
+
+export type AgentId = keyof typeof AGENT_NAMES;
+
+export const isAgentId = (id: string): id is AgentId =>
+	Object.hasOwn(AGENT_NAMES, id);
+
+/** An agent on this computer, and how it starts Hatchlight. */
+export interface AgentTarget {
+	id: AgentId;
+	launch: Launch;
+	/**
+	 * Where it keeps its servers. Cursor's is written here; the others' is
+	 * only read, to know if it is connected. Null when it is not known.
+	 */
+	config: string | null;
+	/** Claude Code's or Codex's program, when it can be run safely from here. */
+	program: string | null;
+	/** What its program is told of where its settings are. */
+	env?: Record<string, string>;
+	/** It seems installed, even if its program cannot be run from here. */
+	installed: boolean;
+	/** The shell its command is written for. */
+	shell: "posix" | "powershell";
+}
+
+export interface AgentStatus {
+	id: AgentId;
+	name: string;
+	available: boolean;
+	/** Null when it cannot be known without asking the agent. */
+	connected: boolean | null;
+	/** A server by this name is in the settings every project gets. */
+	present: boolean;
+	/** The entry starts this installation as it is now. */
+	current: boolean;
+	/** A server by this name is there, and it is not this app's. */
+	foreign: boolean;
+	/** Says which entry that is, to replace that one only. */
+	foreignId: string | null;
+	/** Null when not connected, or when its options do not say it plainly. */
+	policy: AgentPolicy | null;
+	/** What is wrong, in English, with what to say it from. */
+	problem: string | null;
+	problemCode: "unreadable" | "otherScope" | "disabled" | null;
+	problemPath: string | null;
+	canConnect: boolean;
+	canDisconnect: boolean;
+	/** Where its settings are, to be changed by hand. */
+	config: string | null;
+	launch: Launch;
+	/**
+	 * Its command, without the policy's options; for VS Code, without the
+	 * JSON it ends with. Null when there is none, or none known to arrive
+	 * whole through the shell.
+	 */
+	command: string[] | null;
+	/** The command that takes it out, when there is one. */
+	removeCommand: string[] | null;
 	shell: "posix" | "powershell";
 }
 
@@ -65,7 +148,24 @@ export interface AgentsStatus {
 		/** Why its settings could not be read, when they could not. */
 		problem: string | null;
 	};
+	/** The other agents, by their own settings. */
+	agents: AgentStatus[];
 }
+
+/** What a server answers: agents are set up on the person's own computer. */
+export const NO_AGENTS: AgentsStatus = {
+	claudeCode: [],
+	claudeCodeWsl: null,
+	shell: "posix",
+	claudeDesktop: {
+		available: false,
+		connected: false,
+		current: false,
+		policy: null,
+		problem: null,
+	},
+	agents: [],
+};
 
 /**
  * A Windows path as WSL reaches it, C:\x → /mnt/c/x, under WSL's usual
@@ -146,6 +246,74 @@ function addedArgs(args: string[], desktop: Launch): string[] {
 	return added;
 }
 
+/** The policy an entry's options say, back. */
+function policyOf(args: string[]): AgentPolicy {
+	const at = args.indexOf("--spend-limit");
+	const given = at >= 0 ? (args[at + 1] ?? "") : "";
+	const limit = /^\d+(\.\d+)?$/.test(given) ? Number(given) : null;
+	return { allowPaid: args.includes("--allow-paid"), spendLimitUsd: limit };
+}
+
+/** The options of `hatchlight mcp` on this computer, by whether they take a value. */
+const TAKES_VALUE = new Set(["--data-dir", "--resources", "--spend-limit"]);
+const FLAGS = new Set(["--allow-paid"]);
+
+interface Option {
+	name: string;
+	/** Undefined when it has none. */
+	value: string | undefined;
+	words: string[];
+}
+
+/** Options as `hatchlight mcp` reads them: `--name value` or `--name=value`. */
+function optionsIn(args: string[]): Option[] {
+	const options: Option[] = [];
+	for (let i = 0; i < args.length; i++) {
+		const arg = args[i] as string;
+		const equals = arg.startsWith("--") ? arg.indexOf("=") : -1;
+		if (equals > 0) {
+			const name = arg.slice(0, equals);
+			options.push({ name, value: arg.slice(equals + 1), words: [arg] });
+		} else if (TAKES_VALUE.has(arg)) {
+			const value = args[i + 1];
+			options.push({ name: arg, value, words: args.slice(i, i + 2) });
+			i++;
+		} else {
+			options.push({ name: arg, value: undefined, words: [arg] });
+		}
+	}
+	return options;
+}
+
+/** Whether every word is an option `hatchlight mcp` takes, and whole. */
+const areOptions = (args: string[]) =>
+	optionsIn(args).every(({ name, value, words }) =>
+		value === undefined
+			? FLAGS.has(name)
+			: TAKES_VALUE.has(name) && !(words.length === 2 && value.startsWith("-")),
+	);
+
+/** The options that come after `mcp`, or none. */
+const afterMcp = (args: string[]) => {
+	const at = args.indexOf("mcp");
+	return at < 0 ? [] : optionsIn(args.slice(at + 1));
+};
+
+/**
+ * The options an entry gives `mcp` that are neither its policy nor set by
+ * `launch` itself, such as a --data-dir the person added.
+ */
+function keptArgs(args: string[], launch: Launch): string[] {
+	const set = new Set([
+		"--allow-paid",
+		"--spend-limit",
+		...afterMcp(launch.args).map(({ name }) => name),
+	]);
+	return afterMcp(args)
+		.filter(({ name }) => !set.has(name))
+		.flatMap(({ words }) => words);
+}
+
 /**
  * An entry's environment with the variables named after the old name
  * renamed, WSLENV's list of them included.
@@ -166,12 +334,184 @@ function renamedEnv(env: unknown): Record<string, string> {
 	);
 }
 
-/** The policy an entry's options say, back. */
-function policyOf(args: string[]): AgentPolicy {
-	const at = args.indexOf("--spend-limit");
-	const given = at >= 0 ? (args[at + 1] ?? "") : "";
-	const limit = /^\d+(\.\d+)?$/.test(given) ? Number(given) : null;
-	return { allowPaid: args.includes("--allow-paid"), spendLimitUsd: limit };
+/**
+ * The policy an entry's options say, back; the last of each counts. Null
+ * when they do not say it plainly: never taken for none, nor for no limit.
+ */
+function policyIn(args: string[]): AgentPolicy | null {
+	const options = optionsIn(args.slice(args.indexOf("mcp") + 1));
+	const paid = options.filter(({ name }) => name === "--allow-paid");
+	const limits = options.filter(({ name }) => name === "--spend-limit");
+	if (paid.some(({ value }) => value !== undefined)) return null;
+	const given = limits.at(-1);
+	if (!given) return { allowPaid: paid.length > 0, spendLimitUsd: null };
+	const limit = Number(given.value);
+	if (
+		paid.length === 0 ||
+		!/^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(given.value ?? "") ||
+		!Number.isFinite(limit)
+	) {
+		return null;
+	}
+	return { allowPaid: true, spendLimitUsd: limit };
+}
+
+/** The words that start an agent's server: its program and its arguments. */
+function wordsOf(entry: unknown): string[] | null {
+	if (!entry || typeof entry !== "object") return null;
+	const { command, args } = entry as { command?: unknown; args?: unknown };
+	if (typeof command !== "string" || !Array.isArray(args)) return null;
+	return args.every((arg) => typeof arg === "string")
+		? [command, ...args]
+		: null;
+}
+
+/** The names the program, package and folder of the app have had. */
+const NAMES = [APP_NAME, LEGACY_NAME];
+
+/** A program's words without the `wsl.exe` form this app puts around them. */
+function insideWsl(words: string[]): string[] {
+	if (words[0] !== "wsl.exe") return words;
+	if (words[1] !== "-d" || words[2]?.startsWith("-") || words[3] !== "-e") {
+		return [];
+	}
+	let at = 4;
+	if (words[at] === "env") {
+		at++;
+		const kept = NAMES.flatMap((name) => [
+			envVariable(name, "DATA_DIR"),
+			envVariable(name, "MODELS_DIR"),
+		]);
+		while (kept.some((name) => words[at]?.startsWith(`${name}=`))) at++;
+	}
+	return words.slice(at);
+}
+
+const isNetwork = (path: string) => /^[\\/]{2}/.test(path);
+
+/** A whole path, and not one of another computer's. */
+const isWhole = (path: string) =>
+	!isNetwork(path) && (posix.isAbsolute(path) || win32.isAbsolute(path));
+
+/** What starts Hatchlight, up to `mcp`, in the forms this app has written. */
+function isStart(words: string[], launch: Launch): boolean {
+	const now = insideWsl([launch.command, ...launch.args]);
+	const until = now.slice(0, now.indexOf("mcp"));
+	if (
+		until.length > 0 &&
+		until.length === words.length &&
+		until.every((word, i) => words[i] === word)
+	) {
+		return true;
+	}
+	const [program = "", script = ""] = words;
+	const parts = program.split(/[\\/]/);
+	const file = (parts.at(-1) ?? "").replace(/\.exe$/i, "");
+	if (words.length === 1) {
+		return (
+			isWhole(program) &&
+			NAMES.some((name) => file === name || file === `${name}-server`)
+		);
+	}
+	if (words.length !== 2) return false;
+	if (program === "bunx") return script === APP_NAME;
+	// A checkout's own script, in a folder named after the app.
+	const folders = script.split(/[\\/]/);
+	const folder = folders.at(-5) ?? "";
+	return (
+		file === "bun" &&
+		!isNetwork(program) &&
+		isWhole(script) &&
+		folders.slice(-4).join("/") === "packages/cli/src/index.ts" &&
+		NAMES.some((name) => folder === name || folder.startsWith(`${name}-`))
+	);
+}
+
+const OWN_VARIABLE = new RegExp(
+	`^(${NAMES.map((name) => envVariable(name, "")).join("|")})`,
+	"i",
+);
+/** The variables that make `mcp` use a server elsewhere, and its token. */
+const REMOTE_VARIABLE = new RegExp(`${OWN_VARIABLE.source}(URL|TOKEN)$`, "i");
+
+/**
+ * Whether an entry's environment may send it to a server elsewhere. Codex
+ * also passes on, by name, variables of its own environment.
+ */
+function isRemote(entry: Record<string, unknown>): boolean {
+	const { env = {}, env_vars: passed = [], envFile } = entry;
+	// What a file sets is not known here.
+	if (envFile !== undefined) return true;
+	if (!isTable(env) || !Array.isArray(passed)) return true;
+	return [
+		...Object.keys(env),
+		...passed.map((item) => String(isTable(item) ? (item.name ?? "") : item)),
+	].some((name) => REMOTE_VARIABLE.test(name));
+}
+
+/**
+ * Whether an entry is this app's own: a program here, started in exactly one
+ * of the forms the app or its help has given, with only the options `mcp` takes
+ * here. Anything else, such as one on another computer or that uses a server
+ * elsewhere, is someone else's.
+ */
+function isOurs(entry: unknown, launch: Launch): boolean {
+	const given = wordsOf(entry) ?? [];
+	const words = insideWsl(given);
+	const { type = "stdio", url } = (entry ?? {}) as Record<string, unknown>;
+	const at = words.indexOf("mcp");
+	return (
+		type === "stdio" &&
+		url === undefined &&
+		isTable(entry) &&
+		!isRemote(entry) &&
+		at > 0 &&
+		// Also by its bare name, as the help of `hatchlight mcp` says to.
+		((at === 1 && given[0] === APP_NAME) ||
+			isStart(words.slice(0, at), launch)) &&
+		areOptions(words.slice(at + 1))
+	);
+}
+
+/**
+ * Whether an entry of this app starts this installation as it is now: with
+ * nothing beside it that may point it at other data or models.
+ */
+function isCurrent(entry: unknown, launch: Launch): boolean {
+	const words = wordsOf(entry) ?? [];
+	const now = [launch.command, ...launch.args];
+	const { env } = (entry ?? {}) as Record<string, unknown>;
+	const set: Record<string, unknown> = isTable(env) ? env : {};
+	const given = launch.env ?? {};
+	return (
+		now.every((word, i) => words[i] === word) &&
+		optionsIn(words.slice(now.length)).every(({ name }) =>
+			["--allow-paid", "--spend-limit"].includes(name),
+		) &&
+		Object.entries(given).every(([key, value]) => set[key] === value) &&
+		Object.keys(set).every(
+			(key) => !OWN_VARIABLE.test(key) || Object.hasOwn(given, key),
+		)
+	);
+}
+
+/** An agent's command that adds Hatchlight, without the policy's options. */
+function addCommand(id: "claude-code" | "codex", launch: Launch): string[] {
+	const env = id === "codex" ? "--env" : "-e";
+	return [
+		id === "codex" ? "codex" : "claude",
+		"mcp",
+		"add",
+		NAME,
+		...(id === "codex" ? [] : ["--scope", "user"]),
+		...Object.entries(launch.env ?? {}).flatMap(([key, value]) => [
+			env,
+			`${key}=${value}`,
+		]),
+		"--",
+		launch.command,
+		...launch.args,
+	];
 }
 
 const exists = (path: string) =>
@@ -224,6 +564,101 @@ async function readConfig(path: string): Promise<Config> {
 	return config as Config;
 }
 
+const agentUnreadable = (path: string, id: AgentId) =>
+	new ValidationError(
+		`${AGENT_NAMES[id]}'s settings file cannot be read, so it is left as it is`,
+		"agentConfigUnreadable",
+		{ agent: AGENT_NAMES[id], path },
+	);
+
+/** Larger than any settings file; more is not read into memory. */
+const MAX_CONFIG_BYTES = 16 * 1024 * 1024;
+
+const isTable = (value: unknown): value is Record<string, unknown> =>
+	value != null && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * The text of settings. Missing, they are empty; anything else that cannot
+ * be read, such as a link to nothing, is refused, never written over.
+ */
+async function readSettings(path: string, owner: AgentId): Promise<string> {
+	try {
+		const file = await stat(path);
+		if (!file.isFile() || file.size > MAX_CONFIG_BYTES) {
+			throw agentUnreadable(path, owner);
+		}
+		return (await readFile(path, "utf8")).replace(/^\uFEFF/, "");
+	} catch (error) {
+		const missing = (error as NodeJS.ErrnoException).code === "ENOENT";
+		const link = await lstat(path).catch(() => null);
+		if (missing && !link) return "";
+		throw agentUnreadable(path, owner);
+	}
+}
+
+/** Settings written as JSON, kept as they are. */
+async function readAgentConfig(path: string, owner: AgentId): Promise<Config> {
+	const text = await readSettings(path, owner);
+	if (!text.trim()) return {};
+	let config: unknown;
+	try {
+		config = JSON.parse(text);
+	} catch {
+		throw agentUnreadable(path, owner);
+	}
+	if (
+		!isTable(config) ||
+		(config.mcpServers != null && !isTable(config.mcpServers))
+	) {
+		throw agentUnreadable(path, owner);
+	}
+	return config as Config;
+}
+
+/** What an agent's settings say of the servers it has. */
+interface Servers {
+	/** Those every project gets. */
+	servers: Record<string, unknown>;
+	/** A project where another server by this name comes first. */
+	otherScope: string | null;
+}
+
+/** The servers in an agent's settings, whatever they are written in. */
+async function readServers(path: string, owner: AgentId): Promise<Servers> {
+	if (owner === "codex") {
+		const text = await readSettings(path, owner);
+		let servers: unknown;
+		try {
+			servers = (Bun.TOML.parse(text) as Config).mcp_servers ?? {};
+		} catch {
+			throw agentUnreadable(path, owner);
+		}
+		if (!isTable(servers)) throw agentUnreadable(path, owner);
+		return { servers, otherScope: null };
+	}
+	const config = await readAgentConfig(path, owner);
+	const servers = config.mcpServers ?? {};
+	if (owner !== "claude-code") return { servers, otherScope: null };
+	// Claude Code also keeps here what it has for one project alone, and
+	// which servers of a project's .mcp.json were accepted. That file itself
+	// could be anywhere, and is not known.
+	const projects = config.projects ?? {};
+	if (!isTable(projects)) throw agentUnreadable(path, owner);
+	let otherScope: string | null = null;
+	for (const [folder, project] of Object.entries(projects)) {
+		if (!isTable(project)) throw agentUnreadable(path, owner);
+		const local = project.mcpServers ?? {};
+		const accepted = project.enabledMcpjsonServers ?? [];
+		if (!isTable(local) || !Array.isArray(accepted)) {
+			throw agentUnreadable(path, owner);
+		}
+		if (Object.hasOwn(local, NAME) || accepted.includes(NAME)) {
+			otherScope ??= folder;
+		}
+	}
+	return { servers, otherScope };
+}
+
 /**
  * Writes the settings whole or not at all, through a link if it is one,
  * keeping the file's permissions: it often holds other servers' keys. The
@@ -247,17 +682,155 @@ async function writeConfig(path: string, config: Config): Promise<void> {
 	}
 }
 
-/** Connects agents to Hatchlight, in their own settings. */
+/** Whether an agent seems to have been used: its settings' folder is there. */
+async function hasSettings({ id, config }: AgentTarget): Promise<boolean> {
+	if (!config) return false;
+	// Claude Code's is in the person's own folder, which is always there.
+	return exists(id === "claude-code" ? config : dirname(config));
+}
+
+const notOurs = (id: AgentId) =>
+	new ValidationError(
+		`${AGENT_NAMES[id]} has a server named ${NAME} that is not this app's, so it is left as it is`,
+		"agentEntryExists",
+		{ agent: AGENT_NAMES[id] },
+	);
+
+const manual = (id: AgentId) =>
+	new ValidationError(
+		`This has to be done in ${AGENT_NAMES[id]} itself`,
+		"agentManual",
+		{ agent: AGENT_NAMES[id] },
+	);
+
+/** Already there: a program is never asked to change what a person has. */
+const changeByHand = (id: AgentId) =>
+	new ValidationError(
+		`${AGENT_NAMES[id]} already has a server named ${NAME}; take it out there before adding this one`,
+		"agentChangeByHand",
+		{ agent: AGENT_NAMES[id] },
+	);
+
+const entryChanged = (id: AgentId) =>
+	new ValidationError(
+		`The server named ${NAME} in ${AGENT_NAMES[id]} is not the one that was to be replaced, so nothing was changed`,
+		"agentEntryChanged",
+		{ agent: AGENT_NAMES[id] },
+	);
+
+const notConfirmed = (id: AgentId) =>
+	new ValidationError(
+		`${AGENT_NAMES[id]} reported no error, but its settings do not show the change`,
+		"agentNotConfirmed",
+		{ agent: AGENT_NAMES[id] },
+	);
+
+const removeCommand = (program: string) => [
+	program,
+	"mcp",
+	"remove",
+	NAME,
+	"--scope",
+	"user",
+];
+
+/** The command a person can run instead, when there is a safe one. */
+function copyCommand({ id, launch, shell }: AgentTarget): string[] | null {
+	if (id === "cursor") return null;
+	if (id === "claude-code") return addCommand(id, launch);
+	// On Windows both are .cmd files, which read what they are given again.
+	if (shell === "powershell") return null;
+	if (id === "codex") return addCommand(id, launch);
+	// Reached from WSL, its command goes through Windows' shell.
+	return launch.command === "wsl.exe" ? null : ["code", "--add-mcp"];
+}
+
+/** What is said of an agent before its settings are read. */
+function blankStatus(target: AgentTarget, available: boolean): AgentStatus {
+	const { id, launch, config, program, shell } = target;
+	return {
+		id,
+		name: AGENT_NAMES[id],
+		available,
+		connected: null,
+		present: false,
+		current: false,
+		foreign: false,
+		foreignId: null,
+		policy: null,
+		problem: null,
+		problemCode: null,
+		problemPath: null,
+		canConnect:
+			available &&
+			id !== "vscode" &&
+			(id === "cursor" ? config : program) != null,
+		canDisconnect: false,
+		config,
+		launch,
+		command: copyCommand(target),
+		removeCommand: id === "claude-code" ? removeCommand("claude") : null,
+		shell,
+	};
+}
+
+/** What is said of an agent that failed in a way not foreseen. */
+const failedStatus = (target: AgentTarget): AgentStatus => ({
+	...blankStatus(target, true),
+	canConnect: false,
+	problem: "Its settings could not be read",
+	problemCode: "unreadable",
+});
+
+/**
+ * Connects agents to Hatchlight, in their own settings. Changes asked for
+ * here are made one at a time, each on what was read in its own turn. An
+ * agent, or the person, may still change the same settings between that
+ * reading and the writing: nothing both of them take can lock the file.
+ */
 export class Agents {
 	private setup: Promise<AgentsSetup> | null = null;
-	/** Changes to the settings, one at a time. */
+	private secret = randomBytes(32);
+	/** Changes to Claude Desktop's settings, one at a time. */
 	private queue: Promise<unknown> = Promise.resolve();
+	/** Changes to the other agents', one at a time. */
+	private others: Promise<unknown> = Promise.resolve();
 
 	/** The setup is worked out when first needed: it may ask Windows. */
-	constructor(private load: () => Promise<AgentsSetup>) {}
+	constructor(
+		private load: () => Promise<AgentsSetup>,
+		private run: (
+			argv: string[],
+			env?: Record<string, string>,
+		) => Promise<ProgramResult> = ([program = "", ...args], settings) => {
+			const env = programEnv(process.env);
+			// A program that is a script finds what runs it beside it: an app
+			// not started from a terminal may have a shorter PATH.
+			const name = env.PATH === undefined ? "Path" : "PATH";
+			return runProgram([program, ...args], {
+				env: {
+					...env,
+					...settings,
+					[name]: `${env[name] ?? ""}${delimiter}${dirname(program)}`,
+				},
+			});
+		},
+		private read = readServers,
+	) {}
+
+	/** Keyed, as an entry may hold a token that could be guessed from it. */
+	private idOf(entry: unknown): string {
+		return createHmac("sha256", this.secret)
+			.update(JSON.stringify(entry))
+			.digest("hex");
+	}
 
 	private get(): Promise<AgentsSetup> {
-		this.setup ??= this.load();
+		// One that failed is worked out again the next time.
+		this.setup ??= this.load().catch((error) => {
+			this.setup = null;
+			throw error;
+		});
 		return this.setup;
 	}
 
@@ -268,39 +841,28 @@ export class Agents {
 			desktop,
 			shell,
 			claudeDesktopConfig: path,
+			targets,
 		} = await this.get();
-		const addCommand = (launch: Launch) => [
-			"claude",
-			"mcp",
-			"add",
-			NAME,
-			"--scope",
-			"user",
-			...Object.entries(launch.env ?? {}).flatMap(([key, value]) => [
-				"-e",
-				`${key}=${value}`,
-			]),
-			"--",
-			launch.command,
-			...launch.args,
-		];
-		const claudeCode = addCommand(code);
-		const claudeCodeWsl = codeInWsl ? addCommand(codeInWsl) : null;
-		const none = {
-			available: false,
-			connected: false,
-			current: false,
-			policy: null,
-			problem: null,
-		};
+		const claudeCode = addCommand("claude-code", code);
+		const claudeCodeWsl = codeInWsl
+			? addCommand("claude-code", codeInWsl)
+			: null;
+		const agents = await Promise.all(
+			((await targets?.()) ?? []).map((target) =>
+				// One that fails does not hide the others, nor Claude Desktop.
+				this.agentStatus(target).catch(() => failedStatus(target)),
+			),
+		);
+		const none = NO_AGENTS.claudeDesktop;
 		if (!path || !(await exists(dirname(path)))) {
-			return { claudeCode, claudeCodeWsl, shell, claudeDesktop: none };
+			return { claudeCode, claudeCodeWsl, shell, claudeDesktop: none, agents };
 		}
 		let config: Config;
 		try {
 			config = await readConfig(path);
 		} catch (error) {
 			return {
+				agents,
 				claudeCode,
 				claudeCodeWsl,
 				shell,
@@ -319,6 +881,7 @@ export class Agents {
 			| undefined;
 		const args = Array.isArray(entry?.args) ? entry.args.map(String) : [];
 		return {
+			agents,
 			claudeCode,
 			claudeCodeWsl,
 			shell,
@@ -396,6 +959,198 @@ export class Agents {
 		this.queue = next.catch(() => {});
 		return next;
 	}
+
+	/** What is known of an agent, without running it. */
+	private async agentStatus(target: AgentTarget): Promise<AgentStatus> {
+		const { id, launch, config, program } = target;
+		const available =
+			target.installed || (config != null && (await hasSettings(target)));
+		const status = blankStatus(target, available);
+		if (!config) return status;
+		let found: Servers;
+		try {
+			found = await this.read(config, id);
+		} catch (error) {
+			if (!(error instanceof ValidationError)) throw error;
+			return {
+				...status,
+				canConnect: false,
+				problem: error.message,
+				problemCode: "unreadable",
+				problemPath: config,
+			};
+		}
+		const { servers, otherScope } = found;
+		const present = Object.hasOwn(servers, NAME);
+		const entry = present ? servers[NAME] : undefined;
+		const ours = present && isOurs(entry, launch);
+		const disabled =
+			id === "codex" && isTable(entry) && entry.enabled === false;
+		const connected = ours && !disabled;
+		return {
+			...status,
+			connected,
+			present,
+			current: connected && isCurrent(entry, launch),
+			foreign: present && !ours,
+			foreignId: present && !ours ? this.idOf(entry) : null,
+			policy: connected ? policyIn((wordsOf(entry) ?? []).slice(1)) : null,
+			...(otherScope !== null && {
+				problem: `Another server named ${NAME} comes first in ${otherScope}`,
+				problemCode: "otherScope" as const,
+				problemPath: otherScope,
+			}),
+			...(disabled && {
+				problem: `${NAME} is turned off in ${AGENT_NAMES[id]}'s settings`,
+				problemCode: "disabled" as const,
+				problemPath: config,
+			}),
+			canConnect:
+				status.canConnect && (id === "cursor" || (!present && !otherScope)),
+			canDisconnect:
+				ours && (id === "cursor" || (id === "claude-code" && program != null)),
+		};
+	}
+
+	/**
+	 * Adds Hatchlight to an agent. Cursor's entry is also updated here, and
+	 * one that is not this app's replaced when `replace` is its `foreignId`. Claude Code and Codex
+	 * are only asked to add it where nothing by this name is seen. VS Code is
+	 * the person's to set up: what it has cannot be seen.
+	 */
+	connect(id: AgentId, policy: AgentPolicy, replace?: string): Promise<void> {
+		return this.enqueue(async () => {
+			const target = await this.target(id);
+			const { launch, config, program } = target;
+			if (id === "cursor") {
+				if (!config) throw manual(id);
+				const settings = await readAgentConfig(config, id);
+				const servers = settings.mcpServers ?? {};
+				const entry = Object.hasOwn(servers, NAME) ? servers[NAME] : undefined;
+				const ours = isOurs(entry, launch);
+				const named = Object.hasOwn(servers, NAME);
+				const foreign = named && !ours;
+				// The person agreed to replace what they were shown, only that.
+				if (
+					replace !== undefined &&
+					!(foreign && this.idOf(entry) === replace)
+				) {
+					throw entryChanged(id);
+				}
+				if (foreign && replace === undefined) throw notOurs(id);
+				// What the person added to this app's own entry stays.
+				const before = ours && isTable(entry) ? entry : {};
+				const env = {
+					...(isTable(before.env) ? before.env : {}),
+					...launch.env,
+				};
+				const added = keptArgs((wordsOf(before) ?? []).slice(1), launch);
+				settings.mcpServers = {
+					...servers,
+					[NAME]: {
+						...before,
+						type: "stdio",
+						command: launch.command,
+						args: [...launch.args, ...added, ...policyArgs(policy)],
+						...(Object.keys(env).length > 0 && { env }),
+					},
+				};
+				await writeConfig(config, settings);
+				return;
+			}
+			if (id === "vscode" || !program || !config) throw manual(id);
+			const { servers, otherScope } = await readServers(config, id);
+			if (Object.hasOwn(servers, NAME) || otherScope !== null) {
+				throw changeByHand(id);
+			}
+			const add = addCommand(id, {
+				...launch,
+				args: [...launch.args, ...policyArgs(policy)],
+			});
+			add[0] = program;
+			await this.ask(target, add);
+			const after = await readServers(config, id);
+			const entry = Object.hasOwn(after.servers, NAME)
+				? after.servers[NAME]
+				: undefined;
+			const now = policyIn((wordsOf(entry) ?? []).slice(1));
+			if (
+				!isOurs(entry, launch) ||
+				!isCurrent(entry, launch) ||
+				now?.allowPaid !== policy.allowPaid ||
+				now.spendLimitUsd !== policy.spendLimitUsd
+			) {
+				throw notConfirmed(id);
+			}
+		});
+	}
+
+	/** Takes Hatchlight out of an agent that has a safe way to do it. */
+	disconnect(id: AgentId): Promise<void> {
+		return this.enqueue(async () => {
+			const target = await this.target(id);
+			const { launch, config, program } = target;
+			if (!config || (id !== "cursor" && !(id === "claude-code" && program))) {
+				throw manual(id);
+			}
+			if (id === "claude-code" && program) {
+				const { servers } = await readServers(config, id);
+				if (!Object.hasOwn(servers, NAME)) return;
+				if (!isOurs(servers[NAME], launch)) throw notOurs(id);
+				await this.ask(target, removeCommand(program));
+				const after = await readServers(config, id);
+				if (Object.hasOwn(after.servers, NAME)) throw notConfirmed(id);
+				return;
+			}
+			const settings = await readAgentConfig(config, id);
+			const { [NAME]: entry, ...rest } = settings.mcpServers ?? {};
+			if (!Object.hasOwn(settings.mcpServers ?? {}, NAME)) return;
+			if (!isOurs(entry, launch)) throw notOurs(id);
+			await writeConfig(config, { ...settings, mcpServers: rest });
+		});
+	}
+
+	/** An agent of this computer, or an error when it is not here. */
+	private async target(id: AgentId): Promise<AgentTarget> {
+		const { targets } = await this.get();
+		const target = (await targets?.())?.find((target) => target.id === id);
+		if (!target || !(target.installed || (await hasSettings(target)))) {
+			throw new ValidationError(
+				`${AGENT_NAMES[id]} is not installed on this computer`,
+				"agentNotFound",
+				{ agent: AGENT_NAMES[id] },
+			);
+		}
+		return target;
+	}
+
+	/** Runs an agent's program, which has to succeed. */
+	private async ask({ id, env }: AgentTarget, argv: string[]): Promise<void> {
+		const agent = AGENT_NAMES[id];
+		const { code, timedOut, output } = await this.run(argv, env);
+		if (timedOut) {
+			throw new ValidationError(
+				`${agent} took too long to answer, so it was stopped`,
+				"agentTimedOut",
+				{ agent },
+			);
+		}
+		if (code !== 0) {
+			const detail = explainFailure(output, process.env) || "no explanation";
+			throw new ValidationError(
+				`${agent} answered with an error: ${detail}`,
+				"agentFailed",
+				{ agent, detail },
+			);
+		}
+	}
+
+	/** Runs a change after any change before, Claude Desktop's apart. */
+	private enqueue(run: () => Promise<void>): Promise<void> {
+		const next = this.others.then(run, run);
+		this.others = next.catch(() => {});
+		return next;
+	}
 }
 
 /** A program's output, or null if it fails or takes more than a moment. */
@@ -457,7 +1212,14 @@ export async function agentsSetup(options: {
 	 * that can be cleared, so agents start it with bunx too, by this name.
 	 */
 	npmPackage?: string;
+	/** Asks Windows something, under WSL; runs the program by default. */
+	run?: (argv: string[]) => Promise<string | null>;
+	/** The mounted disks, under WSL; /proc/mounts by default. */
+	mounts?: () => Promise<string | null>;
+	/** Finds a program; looks in PATH by default. */
+	find?: (name: string) => Promise<FoundProgram | null>;
 }): Promise<AgentsSetup> {
+	const ask = options.run ?? output;
 	const env = options.env ?? process.env;
 	const platform = options.platform ?? process.platform;
 	const home = options.home ?? env.HOME ?? env.USERPROFILE ?? "";
@@ -489,6 +1251,113 @@ export async function agentsSetup(options: {
 	);
 	if (Object.keys(kept).length > 0) code.env = kept;
 
+	const find =
+		options.find ??
+		((name: string) =>
+			findProgram(name, {
+				env,
+				platform,
+				extra: programFolders(platform, home),
+			}));
+	/**
+	 * The agents of this system. `windows` is the Windows side's user folder
+	 * under WSL (null when Windows does not say), and how it starts this.
+	 */
+	const agentTargets = async (windows?: {
+		home: string | null;
+		launch: Launch;
+	}): Promise<AgentTarget[]> => {
+		const onWindows = platform === "win32";
+		const own = onWindows ? (options.home ?? env.USERPROFILE ?? home) : home;
+		const inFolder = (folder: string, ...parts: string[]) =>
+			[folder, ...parts].join(onWindows ? "\\" : "/");
+		const shell = onWindows ? "powershell" : "posix";
+		const command = async (
+			id: "claude-code" | "codex",
+			name: string,
+			config: string,
+			folder: string[],
+			settings?: Record<string, string>,
+		): Promise<AgentTarget> => {
+			const found = await find(onWindows ? `${name}.exe` : name);
+			// A .cmd file only runs through a shell, which would read the
+			// arguments its own way: it is never run from here.
+			const script = onWindows && !found ? await find(`${name}.cmd`) : null;
+			// Under WSL, Windows' own program would be given Linux paths, through
+			// a shell, and WSL may not say it is WSL. On any Linux, only one known to be on a Linux disk is run.
+			const sides = new Set(
+				platform === "linux" && found
+					? [side(found.path, mounts), side(found.real, mounts)]
+					: ["linux"],
+			);
+			const across = sides.has("windows") ? windows : undefined;
+			if (across) {
+				return {
+					id,
+					launch: across.launch,
+					config: across.home ? inFolder(across.home, ...folder) : null,
+					program: null,
+					installed: true,
+					shell: "powershell",
+				};
+			}
+			return {
+				id,
+				launch: code,
+				config,
+				program:
+					sides.size === 1 && sides.has("linux") ? (found?.path ?? null) : null,
+				...(settings && { env: settings }),
+				installed: (found ?? script) != null,
+				shell,
+			};
+		};
+		const mounts =
+			platform === "linux"
+				? await (options.mounts?.() ??
+						readFile("/proc/mounts", "utf8").catch(() => null))
+				: null;
+		// Made whole once: the program is run from another folder, and has to
+		// find the same one.
+		const claudeDir = env.CLAUDE_CONFIG_DIR && resolve(env.CLAUDE_CONFIG_DIR);
+		const codexHome = env.CODEX_HOME && resolve(env.CODEX_HOME);
+		const editor = await find(onWindows ? "code.cmd" : "code");
+		const editorHome = windows ? windows.home : own;
+		const editorLaunch = windows?.launch ?? code;
+		return [
+			await command(
+				"claude-code",
+				"claude",
+				inFolder(claudeDir || own, ".claude.json"),
+				[".claude.json"],
+				claudeDir ? { CLAUDE_CONFIG_DIR: claudeDir } : undefined,
+			),
+			{
+				id: "cursor",
+				launch: editorLaunch,
+				config: editorHome ? inFolder(editorHome, ".cursor", "mcp.json") : null,
+				program: null,
+				installed: false,
+				shell,
+			},
+			{
+				id: "vscode",
+				launch: editorLaunch,
+				config: null,
+				program: null,
+				installed: editor != null,
+				shell,
+			},
+			await command(
+				"codex",
+				"codex",
+				inFolder(codexHome || inFolder(own, ".codex"), "config.toml"),
+				[".codex", "config.toml"],
+				codexHome ? { CODEX_HOME: codexHome } : undefined,
+			),
+		];
+	};
+
 	if (platform === "win32") {
 		const join = (...parts: string[]) =>
 			parts.map(withoutTrailingBackslashes).join("\\");
@@ -512,6 +1381,7 @@ export async function agentsSetup(options: {
 				},
 			}),
 			desktop: code,
+			targets: () => agentTargets(),
 			shell: "powershell",
 			claudeDesktopConfig: join(folder, CONFIG_FILE),
 		};
@@ -520,6 +1390,7 @@ export async function agentsSetup(options: {
 		return {
 			code,
 			desktop: code,
+			targets: () => agentTargets(),
 			shell: "posix",
 			claudeDesktopConfig: `${home}/Library/Application Support/Claude/${CONFIG_FILE}`,
 		};
@@ -531,33 +1402,36 @@ export async function agentsSetup(options: {
 		// would split or expand its arguments. Windows' environment is not
 		// passed along, so env sets what is kept.
 		const unix = async (variable: string) => {
-			const windows = await output(["cmd.exe", "/c", "echo", `%${variable}%`]);
+			const windows = await ask(["cmd.exe", "/c", "echo", `%${variable}%`]);
 			return windows && !windows.includes("%")
-				? await output(["wslpath", "-u", windows])
+				? await ask(["wslpath", "-u", windows])
 				: null;
 		};
-		const [appData, local] = await Promise.all([
+		const [appData, local, profile] = await Promise.all([
 			unix("APPDATA"),
 			unix("LOCALAPPDATA"),
+			unix("USERPROFILE"),
 		]);
 		const join = (...parts: string[]) => parts.join("/");
 		const folder =
 			(local && (await storeFolder(local, join))) ??
 			(appData ? join(appData, "Claude") : null);
 		const pairs = Object.entries(kept).map(([key, value]) => `${key}=${value}`);
+		const desktop: Launch = {
+			command: "wsl.exe",
+			args: [
+				"-d",
+				distro,
+				"-e",
+				...(pairs.length > 0 ? ["env", ...pairs] : []),
+				code.command,
+				...code.args,
+			],
+		};
 		return {
 			code,
-			desktop: {
-				command: "wsl.exe",
-				args: [
-					"-d",
-					distro,
-					"-e",
-					...(pairs.length > 0 ? ["env", ...pairs] : []),
-					code.command,
-					...code.args,
-				],
-			},
+			desktop,
+			targets: () => agentTargets({ home: profile, launch: desktop }),
 			shell: "posix",
 			claudeDesktopConfig: folder ? join(folder, CONFIG_FILE) : null,
 		};
@@ -566,6 +1440,7 @@ export async function agentsSetup(options: {
 	return {
 		code,
 		desktop: code,
+		targets: () => agentTargets(),
 		shell: "posix",
 		claudeDesktopConfig: `${config}/Claude/${CONFIG_FILE}`,
 	};
@@ -577,4 +1452,50 @@ function withoutTrailingBackslashes(path: string): string {
 	let end = path.length;
 	while (end > 0 && path[end - 1] === "\\") end--;
 	return path.slice(0, end);
+}
+
+/**
+ * Where agents' programs are kept besides PATH, which is short when the app
+ * was not started from a terminal.
+ */
+function programFolders(platform: NodeJS.Platform, home: string): string[] {
+	if (platform === "win32") return [];
+	return [
+		`${home}/.local/bin`,
+		...(platform === "darwin"
+			? [
+					"/opt/homebrew/bin",
+					"/usr/local/bin",
+					"/Applications/Visual Studio Code.app/Contents/Resources/app/bin",
+				]
+			: []),
+	];
+}
+
+/**
+ * The side of WSL a path is on, by the disk it is mounted from; null when
+ * that is not known for sure.
+ */
+function side(path: string, mounts: string | null): "linux" | "windows" | null {
+	let at = "";
+	let type = "";
+	for (const line of (mounts ?? "").split("\n")) {
+		const [, point = "", kind = ""] = line.split(" ");
+		const folder = point.replace(/\\([0-7]{3})/g, (_, code: string) =>
+			String.fromCharCode(Number.parseInt(code, 8)),
+		);
+		const inside =
+			folder === "/" || path === folder || path.startsWith(`${folder}/`);
+		// The last one mounted on the same folder is the one that is there.
+		if (folder && inside && folder.length >= at.length) {
+			at = folder;
+			type = kind;
+		}
+	}
+	if (/^(9p|drvfs|virtiofs)$/.test(type)) return "windows";
+	return /^(ext[234]|btrfs|xfs|zfs|f2fs|overlay|tmpfs|squashfs|lxfs|wslfs)$/.test(
+		type,
+	)
+		? "linux"
+		: null;
 }

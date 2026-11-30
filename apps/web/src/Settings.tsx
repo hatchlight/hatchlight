@@ -31,7 +31,15 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { AccountSettings, UsersSettings, useAccount, useCan } from "./Accounts";
-import { type AgentPolicy, api, useServerMode } from "./api";
+import {
+	byHand,
+	commandLine,
+	type PolicyChange,
+	policyArgs,
+	policyChoice,
+	snippets,
+} from "./agents";
+import { type AgentPolicy, type AgentStatus, api, useServerMode } from "./api";
 import { useTour } from "./GuidedTour";
 import { type I18n, useI18n } from "./i18n";
 import { ModelCard, PageHeader } from "./Models";
@@ -501,58 +509,298 @@ function CopyLine({ text }: { text: string }) {
 	);
 }
 
-/** An argument as a shell reads it: quoted when it has to be. */
-const shellWord = (word: string, shell: "posix" | "powershell") =>
-	/^[\w@%+=:,./-]+$/.test(word)
-		? word
-		: shell === "powershell"
-			? `'${word.replaceAll("'", "''")}'`
-			: `'${word.replaceAll("'", "'\\''")}'`;
+/** An agent's limits, as chosen in its own panel. */
+function usePolicy(saved: AgentPolicy | null) {
+	const [change, setChange] = useState<PolicyChange>({
+		allowPaid: null,
+		limit: null,
+		unlimited: null,
+	});
+	return {
+		...policyChoice(saved, change),
+		set: (next: Partial<PolicyChange>) =>
+			setChange((before) => ({ ...before, ...next })),
+	};
+}
 
-/** The options `hatchlight mcp` takes for a policy. */
-const policyArgs = (policy: AgentPolicy) =>
-	policy.allowPaid
-		? [
-				"--allow-paid",
-				...(policy.spendLimitUsd != null
-					? ["--spend-limit", String(policy.spendLimitUsd)]
-					: []),
-			]
-		: [];
+/** The fields of an agent's limits: paid models or not, and how much. */
+function PolicyFields({ choice }: { choice: ReturnType<typeof usePolicy> }) {
+	const { t, number } = useI18n();
+	const id = useId();
+	const { paid, noLimit, limitText, limitUsd, policy, set } = choice;
+	return (
+		<div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3">
+			<Label className="min-h-10 gap-3 font-normal">
+				<Switch
+					checked={paid}
+					onCheckedChange={(allowPaid) => set({ allowPaid })}
+				/>
+				{t("settings.agentsPaid")}
+			</Label>
+			{paid && (
+				<>
+					<div className="flex items-center gap-3">
+						<Label htmlFor={`${id}-limit`} className="font-normal text-dim">
+							{t("settings.agentsLimit")}
+						</Label>
+						<Input
+							id={`${id}-limit`}
+							type="number"
+							min={0}
+							step={1}
+							value={limitText}
+							disabled={noLimit}
+							onChange={(event) => set({ limit: event.target.value })}
+							aria-invalid={!policy}
+							className="h-10 w-24 font-mono"
+						/>
+						{!noLimit && policy && (
+							<span className="font-mono text-xs text-dim">
+								{number(limitUsd, { style: "currency", currency: "USD" })}
+							</span>
+						)}
+					</div>
+					<Label className="min-h-10 gap-3 font-normal text-dim">
+						<Checkbox
+							checked={noLimit}
+							onCheckedChange={(unlimited) => set({ unlimited })}
+						/>
+						{t("settings.agentsNoLimit")}
+					</Label>
+				</>
+			)}
+		</div>
+	);
+}
+
+/** An agent: whether it is connected, and how to connect or remove it. */
+function AgentPanel({
+	agent,
+	wsl,
+}: {
+	agent: AgentStatus;
+	/** Claude Code's command from Linux in WSL, without the policy. */
+	wsl: string[] | null;
+}) {
+	const choice = usePolicy(agent.policy);
+	const { policy } = choice;
+	const { t, explain, number } = useI18n();
+	const client = useQueryClient();
+	const { name } = agent;
+	// The entry the person is asked about, before it is replaced.
+	const [asked, setAsked] = useState<string | null>(null);
+	const asking = asked !== null && asked === agent.foreignId;
+	const [restart, setRestart] = useState(false);
+	const refresh = () => client.invalidateQueries({ queryKey: ["agents"] });
+	const connect = useMutation({
+		mutationFn: (choice: AgentPolicy & { replace?: string }) =>
+			api.connectAgent(agent.id, choice),
+		onSuccess: () => {
+			setAsked(null);
+			setRestart(true);
+		},
+		onSettled: refresh,
+	});
+	const disconnect = useMutation({
+		mutationFn: () => api.disconnectAgent(agent.id),
+		onSuccess: () => setRestart(true),
+		onSettled: refresh,
+	});
+	const same =
+		agent.connected === true &&
+		agent.current &&
+		agent.policy?.allowPaid === policy?.allowPaid &&
+		(agent.policy?.spendLimitUsd ?? null) === (policy?.spendLimitUsd ?? null);
+	const projectFile = {
+		"claude-code": ".mcp.json",
+		cursor: ".cursor/mcp.json",
+		codex: ".codex/config.toml",
+		vscode: null,
+	}[agent.id];
+	const byProgram = agent.id === "claude-code" || agent.id === "codex";
+	const error = connect.error ?? disconnect.error;
+	const pending = connect.isPending || disconnect.isPending;
+	const limit = agent.policy?.spendLimitUsd;
+	const text = policy ? byHand(agent, policy) : "";
+
+	return (
+		<div className={PANEL}>
+			<div className="flex items-baseline justify-between gap-4">
+				<h3 className="font-medium">{name}</h3>
+				<span
+					className={`font-mono text-xs ${agent.connected ? "text-good" : "text-dim"}`}
+				>
+					{!agent.available
+						? t("settings.agentsNotInstalled")
+						: agent.connected === null
+							? t("settings.agentsUnknown")
+							: agent.connected
+								? t("settings.agentsConnected")
+								: t("settings.agentsNotConnected")}
+				</span>
+			</div>
+			{agent.problemCode && (
+				<p className="mt-2 text-sm text-danger">
+					{agent.problemCode === "unreadable"
+						? t("settings.agentsUnreadableNamed", { name })
+						: agent.problemCode === "disabled"
+							? t("settings.agentsDisabled", { name })
+							: t("settings.agentsOtherScope", {
+									name,
+									path: agent.problemPath ?? "",
+								})}
+				</p>
+			)}
+			{agent.connected && !agent.policy && (
+				<p className="mt-2 text-sm text-danger">
+					{t("settings.agentsPolicyUnknown")}
+				</p>
+			)}
+			{agent.policy?.allowPaid && (
+				<p className="mt-2 text-sm text-dim">
+					{limit == null
+						? t("settings.agentsMaySpendAny")
+						: t("settings.agentsMaySpend", {
+								amount: number(limit, { style: "currency", currency: "USD" }),
+							})}
+				</p>
+			)}
+			{agent.foreign && !asking && (
+				<p className="mt-2 text-sm text-dim">
+					{t("settings.agentsForeign", { name })}
+				</p>
+			)}
+			{asking && (
+				<p className="mt-2 text-sm" role="alert">
+					{t("settings.agentsForeignReplace", { name })}
+				</p>
+			)}
+			{(agent.available || agent.id === "claude-code") && (
+				<PolicyFields choice={choice} />
+			)}
+			{(agent.canConnect || agent.canDisconnect) && (
+				<div className="mt-3 flex flex-wrap gap-2">
+					{agent.canConnect && !same && (
+						<Button
+							variant="aurora"
+							disabled={pending || !policy}
+							onClick={() => {
+								if (!policy) return;
+								if (agent.foreign && !asking) setAsked(agent.foreignId);
+								else if (asking) {
+									connect.mutate({ ...policy, replace: asked });
+								} else connect.mutate(policy);
+							}}
+						>
+							{asking
+								? t("settings.agentsReplace")
+								: agent.connected
+									? t("settings.agentsUpdate")
+									: t("settings.agentsConnectTo", { name })}
+						</Button>
+					)}
+					{asking && (
+						<Button variant="outline" onClick={() => setAsked(null)}>
+							{t("common.cancel")}
+						</Button>
+					)}
+					{agent.canDisconnect && (
+						<Button
+							variant="outline"
+							onClick={() => disconnect.mutate()}
+							disabled={pending}
+							className="text-dim hover:text-danger"
+						>
+							{t("settings.agentsDisconnect")}
+						</Button>
+					)}
+				</div>
+			)}
+			{restart && (
+				<p className="mt-2 text-sm text-dim" role="status">
+					{t("settings.agentsRestartNamed", { name })}
+				</p>
+			)}
+			{error && (
+				<p className="mt-2 text-sm text-danger" role="alert">
+					{explain(error)}
+				</p>
+			)}
+			{byProgram && agent.present && !same && (
+				<p className="mt-3 text-sm text-dim">
+					{t("settings.agentsChangeByHand", { name })}
+				</p>
+			)}
+			{agent.removeCommand &&
+				agent.present &&
+				!(same && agent.canDisconnect) && (
+					<CopyLine text={commandLine(agent.removeCommand, agent.shell)} />
+				)}
+			{agent.id === "codex" && agent.present && agent.config && (
+				<p className="mt-3 text-sm text-dim">
+					{t("settings.agentsRemoveCodex", { path: agent.config })}
+				</p>
+			)}
+			{agent.id === "vscode" && agent.available && (
+				<p className="mt-3 text-sm text-dim">
+					{t("settings.agentsUnchecked", { name })}
+				</p>
+			)}
+			{!same && (agent.available || agent.id === "claude-code") && (
+				<>
+					<p className="mt-3 text-sm text-dim">
+						{agent.command
+							? t("settings.agentsCode")
+							: agent.id === "vscode"
+								? t("settings.agentsPasteVscode")
+								: t("settings.agentsPaste", {
+										path:
+											agent.config ??
+											(agent.id === "codex"
+												? "~/.codex/config.toml"
+												: "~/.cursor/mcp.json"),
+									})}
+					</p>
+					<CopyLine text={text} />
+				</>
+			)}
+			{agent.id === "claude-code" && wsl && policy && (
+				<>
+					<p className="mt-3 text-sm text-dim">{t("settings.agentsCodeWsl")}</p>
+					<CopyLine
+						text={commandLine([...wsl, ...policyArgs(policy)], "posix")}
+					/>
+				</>
+			)}
+			{projectFile && (
+				<p className="mt-3 text-sm text-dim">
+					{t("settings.agentsProjectFiles", { file: projectFile })}
+				</p>
+			)}
+			{agent.id === "vscode" && agent.available && (
+				<p className="mt-3 text-sm text-dim">
+					{t("settings.agentsRemoveVscode")}
+				</p>
+			)}
+		</div>
+	);
+}
 
 /**
  * Lets AI agents, Claude first, make pictures and videos here with the
  * person's models: on this computer's alone unless they allow paid ones.
  */
 function Agents() {
-	const { t, explain, number } = useI18n();
-	const id = useId();
+	const { t, explain } = useI18n();
 	const client = useQueryClient();
 	const status = useQuery({ queryKey: ["agents"], queryFn: api.agents });
-	const [allowPaid, setAllowPaid] = useState<boolean | null>(null);
-	const [limit, setLimit] = useState<string | null>(null);
-	const [unlimited, setUnlimited] = useState<boolean | null>(null);
 	const [restart, setRestart] = useState(false);
 	const desktop = status.data?.claudeDesktop;
-	// Until changed here, what Claude Desktop was set up with.
-	const paid = allowPaid ?? desktop?.policy?.allowPaid ?? false;
-	// No limit only when chosen as such, never from an empty field.
-	const saved = desktop?.policy;
-	const noLimit =
-		unlimited ?? (saved?.allowPaid === true && saved.spendLimitUsd == null);
-	const limitText = limit ?? String(saved?.spendLimitUsd ?? 5);
-	const limitUsd = Number(limitText);
-	const validLimit =
-		!paid ||
-		noLimit ||
-		(limitText.trim() !== "" && Number.isFinite(limitUsd) && limitUsd >= 0);
-	const policy: AgentPolicy = {
-		allowPaid: paid,
-		spendLimitUsd: paid && !noLimit ? limitUsd : null,
-	};
+	const choice = usePolicy(desktop?.policy ?? null);
+	const { policy } = choice;
 	const refresh = () => client.invalidateQueries({ queryKey: ["agents"] });
 	const connect = useMutation({
-		mutationFn: () => api.connectClaudeDesktop(policy),
+		mutationFn: (chosen: AgentPolicy) => api.connectClaudeDesktop(chosen),
 		onSuccess: () => {
 			setRestart(true);
 			return refresh();
@@ -565,25 +813,11 @@ function Agents() {
 			return refresh();
 		},
 	});
-	const shell = status.data?.shell ?? "posix";
-	const command =
-		status.data && validLimit
-			? [...status.data.claudeCode, ...policyArgs(policy)]
-					.map((word) => shellWord(word, shell))
-					.join(" ")
-			: "";
-	// Linux in WSL reads POSIX shell words, whatever the app runs on.
-	const commandWsl =
-		status.data?.claudeCodeWsl && validLimit
-			? [...status.data.claudeCodeWsl, ...policyArgs(policy)]
-					.map((word) => shellWord(word, "posix"))
-					.join(" ")
-			: "";
 	// Up to date: the same limits, and this installation as it is now.
 	const same =
 		desktop?.current === true &&
-		desktop.policy?.allowPaid === policy.allowPaid &&
-		(desktop.policy?.spendLimitUsd ?? null) === policy.spendLimitUsd;
+		desktop.policy?.allowPaid === policy?.allowPaid &&
+		(desktop.policy?.spendLimitUsd ?? null) === (policy?.spendLimitUsd ?? null);
 	const error = connect.error ?? disconnect.error ?? status.error;
 
 	return (
@@ -593,48 +827,6 @@ function Agents() {
 				intro={t("settings.agentsIntro")}
 			/>
 			<CardContent className="flex flex-col gap-5">
-				<div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-					<Label className="min-h-10 gap-3 font-normal">
-						<Switch
-							checked={paid}
-							onCheckedChange={(checked) => setAllowPaid(checked)}
-						/>
-						{t("settings.agentsPaid")}
-					</Label>
-					{paid && (
-						<>
-							<div className="flex items-center gap-3">
-								<Label htmlFor={`${id}-limit`} className="font-normal text-dim">
-									{t("settings.agentsLimit")}
-								</Label>
-								<Input
-									id={`${id}-limit`}
-									type="number"
-									min={0}
-									step={1}
-									value={limitText}
-									disabled={noLimit}
-									onChange={(event) => setLimit(event.target.value)}
-									aria-invalid={!validLimit}
-									className="h-10 w-24 font-mono"
-								/>
-								{!noLimit && validLimit && (
-									<span className="font-mono text-xs text-dim">
-										{number(limitUsd, { style: "currency", currency: "USD" })}
-									</span>
-								)}
-							</div>
-							<Label className="min-h-10 gap-3 font-normal text-dim">
-								<Checkbox
-									checked={noLimit}
-									onCheckedChange={(checked) => setUnlimited(checked)}
-								/>
-								{t("settings.agentsNoLimit")}
-							</Label>
-						</>
-					)}
-				</div>
-
 				<div className="grid gap-3 md:grid-cols-2">
 					<div className={PANEL}>
 						<div className="flex items-baseline justify-between gap-4">
@@ -655,12 +847,15 @@ function Agents() {
 							</p>
 						)}
 						{desktop?.available && !desktop.problem && (
+							<PolicyFields choice={choice} />
+						)}
+						{desktop?.available && !desktop.problem && (
 							<div className="mt-3 flex flex-wrap gap-2">
 								{(!desktop.connected || !same) && (
 									<Button
 										variant="aurora"
-										onClick={() => connect.mutate()}
-										disabled={connect.isPending || !validLimit}
+										onClick={() => policy && connect.mutate(policy)}
+										disabled={connect.isPending || !policy}
 									>
 										{desktop.connected
 											? t("settings.agentsUpdate")
@@ -686,19 +881,13 @@ function Agents() {
 						)}
 					</div>
 
-					<div className={PANEL}>
-						<h3 className="font-medium">Claude Code</h3>
-						<p className="mt-1 text-sm text-dim">{t("settings.agentsCode")}</p>
-						<CopyLine text={command} />
-						{commandWsl && (
-							<>
-								<p className="mt-3 text-sm text-dim">
-									{t("settings.agentsCodeWsl")}
-								</p>
-								<CopyLine text={commandWsl} />
-							</>
-						)}
-					</div>
+					{status.data?.agents.map((agent) => (
+						<AgentPanel
+							key={agent.id}
+							agent={agent}
+							wsl={status.data.claudeCodeWsl}
+						/>
+					))}
 				</div>
 				{error && <p className="text-sm text-danger">{explain(error)}</p>}
 			</CardContent>
@@ -995,34 +1184,6 @@ export function Settings() {
 			</div>
 		</div>
 	);
-}
-
-/** What an agent's configuration takes, for this server and a new token. */
-function snippets(origin: string, token: string, paid: boolean) {
-	// The token goes in the environment, where a process list does not show it.
-	const local = ["mcp", ...(paid ? ["--allow-paid"] : []), "--url", origin];
-	return {
-		// For every project, not only the one it is run in. Started with a
-		// space, most shells keep it out of their history.
-		claudeCode: ` claude mcp add --transport http --scope user hatchlight ${origin}/mcp --header "Authorization: Bearer ${token}"`,
-		// The token read without showing, and kept out of the command.
-		claudeCodeHidden: `read -s HATCHLIGHT_TOKEN\nclaude mcp add --transport http --scope user hatchlight ${origin}/mcp --header "Authorization: Bearer $HATCHLIGHT_TOKEN"`,
-		// Claude Desktop's file takes commands only: the command line connects.
-		claudeDesktop: JSON.stringify(
-			{
-				mcpServers: {
-					hatchlight: {
-						command: "hatchlight",
-						args: local,
-						env: { HATCHLIGHT_TOKEN: token },
-					},
-				},
-			},
-			null,
-			2,
-		),
-		stdio: `HATCHLIGHT_TOKEN=${token} hatchlight ${local.join(" ")}`,
-	};
 }
 
 /** A token just made: shown once, with what agents take. */

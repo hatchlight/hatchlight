@@ -46,7 +46,7 @@ import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
 import { mountAccounts } from "./accounts-routes";
-import type { Agents } from "./agents";
+import { type AgentPolicy, type Agents, isAgentId, NO_AGENTS } from "./agents";
 import { requireAccess } from "./auth";
 import {
 	demoBusy,
@@ -264,6 +264,20 @@ function framedHeaders(ancestors: string[]): Record<string, string> {
 /** The connection's address, which the server passes in as `peer`. */
 const peerOf = (c: Context): string | null =>
 	(c.env as { peer?: string } | undefined)?.peer ?? null;
+
+/** What an agent may spend, as it was sent; refused unless it is whole. */
+function agentPolicy(allowPaid: unknown, limit: unknown): AgentPolicy {
+	if (
+		typeof allowPaid !== "boolean" ||
+		(limit !== null &&
+			!(typeof limit === "number" && Number.isFinite(limit) && limit >= 0))
+	) {
+		throw new ValidationError(
+			"allowPaid must be true or false, and spendLimitUsd zero or more, or null",
+		);
+	}
+	return { allowPaid, spendLimitUsd: allowPaid ? limit : null };
+}
 
 /** Answer for what a server reached over the network must not do. */
 const notOnServer = (c: Context) =>
@@ -780,7 +794,10 @@ export function createApp(options: AppOptions): Hono {
 	// Connecting agents writes to their settings, on the person's request.
 	const agents = options.agents;
 	if (agents) {
-		app.get("/api/agents", async (c) => c.json(await agents.status()));
+		app.get("/api/agents", async (c) =>
+			// Nothing of the server's own computer is looked into.
+			c.json(server ? NO_AGENTS : await agents.status()),
+		);
 		app.put("/api/agents/claude-desktop", async (c) => {
 			// It writes settings on the machine that runs the server.
 			if (server) return notOnServer(c);
@@ -788,25 +805,43 @@ export function createApp(options: AppOptions): Hono {
 				allowPaid?: unknown;
 				spendLimitUsd?: unknown;
 			} | null;
-			const limit = body?.spendLimitUsd ?? null;
-			if (
-				typeof body?.allowPaid !== "boolean" ||
-				(limit !== null &&
-					!(typeof limit === "number" && Number.isFinite(limit) && limit >= 0))
-			) {
-				throw new ValidationError(
-					"allowPaid must be true or false, and spendLimitUsd zero or more, or null",
-				);
-			}
-			await agents.connectClaudeDesktop({
-				allowPaid: body.allowPaid,
-				spendLimitUsd: body.allowPaid ? (limit as number | null) : null,
-			});
+			await agents.connectClaudeDesktop(
+				agentPolicy(body?.allowPaid, body?.spendLimitUsd ?? null),
+			);
 			return c.body(null, 204);
 		});
 		app.delete("/api/agents/claude-desktop", async (c) => {
 			if (server) return notOnServer(c);
 			await agents.disconnectClaudeDesktop();
+			return c.body(null, 204);
+		});
+		app.put("/api/agents/:agent", async (c) => {
+			if (server) return notOnServer(c);
+			const agent = c.req.param("agent");
+			if (!isAgentId(agent)) throw new NotFoundError("Unknown agent");
+			const body = (await c.req.json().catch(() => null)) as {
+				allowPaid?: unknown;
+				spendLimitUsd?: unknown;
+				replace?: unknown;
+			} | null;
+			const policy = agentPolicy(
+				body?.allowPaid,
+				// No limit has to be asked for: leaving it out is not that.
+				body?.allowPaid === false ? null : body?.spendLimitUsd,
+			);
+			// The `foreignId` of the entry the person agreed to replace.
+			const replace = body?.replace ?? undefined;
+			if (replace !== undefined && typeof replace !== "string") {
+				throw new ValidationError("replace must be text");
+			}
+			await agents.connect(agent, policy, replace);
+			return c.body(null, 204);
+		});
+		app.delete("/api/agents/:agent", async (c) => {
+			if (server) return notOnServer(c);
+			const agent = c.req.param("agent");
+			if (!isAgentId(agent)) throw new NotFoundError("Unknown agent");
+			await agents.disconnect(agent);
 			return c.body(null, 204);
 		});
 	}

@@ -119,7 +119,11 @@ async function serverApp(
 		trainer: options.trainer ?? runtime.trainer,
 		server: transport ?? undefined,
 		loraQuota: loraQuota ?? undefined,
-		agents: { status: async () => ({}) } as unknown as Agents,
+		agents: {
+			status: async () => {
+				throw new Error("a server reads no agent's settings");
+			},
+		} as unknown as Agents,
 	});
 
 	const call = (path: string, init: CallInit = {}) => {
@@ -1652,11 +1656,32 @@ test("what only works on the server's own computer is left out", async () => {
 		["POST", "/api/local-models/location", { path: "/mnt/elsewhere" }],
 		["PUT", "/api/agents/claude-desktop", { allowPaid: false }],
 		["DELETE", "/api/agents/claude-desktop", {}],
+		["PUT", "/api/agents/cursor", { allowPaid: false }],
+		["DELETE", "/api/agents/cursor", {}],
 	] as const) {
 		const response = await call(path, { method, who: owner, body });
 		expect(response.status).toBe(403);
 		expect(await errorCode(response)).toBe("notOnServer");
 	}
+});
+
+test("a server reads no agent's settings, and answers in the same shape", async () => {
+	const { call, setupOwner } = await serverApp();
+	const response = await call("/api/agents", { who: await setupOwner() });
+	expect(response.status).toBe(200);
+	expect(await response.json()).toEqual({
+		claudeCode: [],
+		claudeCodeWsl: null,
+		shell: "posix",
+		claudeDesktop: {
+			available: false,
+			connected: false,
+			current: false,
+			policy: null,
+			problem: null,
+		},
+		agents: [],
+	});
 });
 
 test("only admins and owners see where the server keeps its files", async () => {

@@ -174,9 +174,22 @@ search and save from your gallery, use your saved characters and styles
 (`check_consistency`), and read which models you prefer (`model_ranking`).
 
 **With the desktop app:** **Settings > Use with AI agents** connects Claude
-Desktop for you (restart Claude Desktop afterwards), and shows the command to
-run once for Claude Code. Paid models stay off unless you tick **Also let it
-use paid models, on your keys**, and **Spend at most** caps what it spends.
+Desktop, Claude Code, Cursor and Codex (restart them afterwards). Cursor's and
+Claude Desktop's settings files are edited, with a copy from before the first
+change kept beside them as `….before-hatchlight`. Claude Code and Codex are
+asked through their own command, and only to add a server where none named
+`hatchlight` is seen: one already there is yours to remove first, and the app
+shows how. Claude Code is also asked to remove it when it is the app's own.
+Where this cannot be done safely, and always for VS Code, the app shows what
+to run or paste and changes nothing itself.
+
+In Claude Code, Codex and Cursor, a server named `hatchlight` counts as the
+app's own only in the exact forms the app and its help give. One started from
+a source checkout in a folder with another name, for instance, does not; in
+Cursor it is replaced only after asking.
+
+Each agent has its own limits. Paid models stay off unless you tick **Also let
+it use paid models, on your keys**, and **Spend at most** caps what it spends.
 
 **Without the app**, with Bun:
 

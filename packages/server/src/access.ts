@@ -153,6 +153,8 @@ export const ROUTE_ACCESS: Readonly<Record<string, Access>> = {
 	"GET /api/agents": "owner",
 	"PUT /api/agents/claude-desktop": "owner",
 	"DELETE /api/agents/claude-desktop": "owner",
+	"PUT /api/agents/:agent": "owner",
+	"DELETE /api/agents/:agent": "owner",
 	"POST /api/local-models/location": "owner",
 	// The trainer is software installed on the machine.
 	"POST /api/trainer/install": "owner",
@@ -379,6 +381,8 @@ export const DEMO_ACCESS: Readonly<Record<string, DemoAccess>> = {
 	"GET /api/agents": "refused",
 	"PUT /api/agents/claude-desktop": "refused",
 	"DELETE /api/agents/claude-desktop": "refused",
+	"PUT /api/agents/:agent": "refused",
+	"DELETE /api/agents/:agent": "refused",
 
 	// Other apps' image APIs: a public demo is for people on its page.
 	"GET /v1/models": "refused",

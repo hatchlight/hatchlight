@@ -52,6 +52,39 @@ export interface AgentPolicy {
 	spendLimitUsd: number | null;
 }
 
+/** An agent other than Claude Desktop, and how it is connected. */
+export interface AgentStatus {
+	id: "claude-code" | "cursor" | "vscode" | "codex";
+	name: string;
+	available: boolean;
+	/** Null when it cannot be known without asking the agent. */
+	connected: boolean | null;
+	/** A server by this name is in the settings every project gets. */
+	present: boolean;
+	/** The entry starts this installation as it is now. */
+	current: boolean;
+	/** A server by the same name is there, and it is not this app's. */
+	foreign: boolean;
+	/** Says which entry that is, to replace that one only. */
+	foreignId: string | null;
+	/** Null when not connected, or when its options do not say it plainly. */
+	policy: AgentPolicy | null;
+	/** What is wrong, in English, with what to say it from. */
+	problem: string | null;
+	problemCode: "unreadable" | "otherScope" | "disabled" | null;
+	problemPath: string | null;
+	canConnect: boolean;
+	canDisconnect: boolean;
+	/** Where its settings are, to be changed by hand. */
+	config: string | null;
+	launch: { command: string; args: string[]; env?: Record<string, string> };
+	/** Its command, without a policy's options or VS Code's JSON. */
+	command: string[] | null;
+	/** The command that takes it out, when there is one. */
+	removeCommand: string[] | null;
+	shell: "posix" | "powershell";
+}
+
 /** How AI agents connect to this installation. */
 export interface AgentsStatus {
 	/** `claude mcp add …`, without the options of a policy. */
@@ -69,6 +102,7 @@ export interface AgentsStatus {
 		/** Why its settings could not be read, when they could not. */
 		problem: string | null;
 	};
+	agents: AgentStatus[];
 }
 
 /** An error from the server, with the code that lets the interface translate it. */
@@ -426,6 +460,12 @@ export const api = {
 	agents: () => request<AgentsStatus>("/api/agents"),
 	connectClaudeDesktop: (policy: AgentPolicy) =>
 		request<void>("/api/agents/claude-desktop", send("PUT", policy)),
+	connectAgent: (
+		agent: AgentStatus["id"],
+		choice: AgentPolicy & { replace?: string },
+	) => request<void>(`/api/agents/${agent}`, send("PUT", choice)),
+	disconnectAgent: (agent: AgentStatus["id"]) =>
+		request<void>(`/api/agents/${agent}`, { method: "DELETE" }),
 	disconnectClaudeDesktop: () =>
 		request<void>("/api/agents/claude-desktop", { method: "DELETE" }),
 	retryJob: (id: string) =>
