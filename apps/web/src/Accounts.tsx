@@ -671,27 +671,44 @@ function ResetPassword({
 /** A temporary password is replaced before anything else. */
 function ChoosePassword() {
 	const { t } = useI18n();
+	const password = useChangePassword(reload);
 	return (
 		<>
 			<Heading
 				title={t("account.choosePassword")}
 				intro={t("account.choosePasswordIntro")}
 			/>
-			<PasswordForm onDone={reload} wide />
+			<PasswordForm password={password} wide />
 			<SignOut className="self-center text-dim" />
 		</>
 	);
 }
 
-/** Changing the password, kept apart from its form: a row may close over it. */
-const useChangePassword = () => useMutation({ mutationFn: api.changePassword });
+/**
+ * Changing the password, kept apart from its form: a row may close over it.
+ * The passwords stay in the fields, which empty once it is done: given to the
+ * mutation, they would be kept with its result.
+ */
+function useChangePassword(onDone?: () => void) {
+	const [current, setCurrent] = useState("");
+	const [next, setNext] = useState("");
+	const change = useMutation({
+		mutationFn: () => api.changePassword({ current, next }),
+		onSuccess: () => {
+			setCurrent("");
+			setNext("");
+			onDone?.();
+		},
+	});
+	return { current, setCurrent, next, setNext, change };
+}
 
 /** How changing it went. */
 function PasswordResult({
 	change,
 	id,
 }: {
-	change: ReturnType<typeof useChangePassword>;
+	change: ReturnType<typeof useChangePassword>["change"];
 	id?: string;
 }) {
 	const { t } = useI18n();
@@ -706,37 +723,26 @@ function PasswordResult({
 }
 
 function PasswordForm({
-	change,
-	onDone,
+	password,
+	errorId,
 	wide = false,
 }: {
-	/** Given by who shows how it went elsewhere. */
-	change?: ReturnType<typeof useChangePassword>;
-	onDone?: () => void;
+	password: ReturnType<typeof useChangePassword>;
+	/** Where how it went is shown, when that is not here. */
+	errorId?: string;
 	/** The only form of a screen: its button spans it, in the Aurora light. */
 	wide?: boolean;
 }) {
 	const { t } = useI18n();
 	const id = useId();
-	const [current, setCurrent] = useState("");
-	const [next, setNext] = useState("");
-	const own = useChangePassword();
-	const using = change ?? own;
+	const { current, setCurrent, next, setNext, change } = password;
+	const problemId = errorId ?? `${id}-error`;
 	return (
 		<form
 			className="flex flex-col gap-4"
 			onSubmit={(event) => {
 				event.preventDefault();
-				using.mutate(
-					{ current, next },
-					{
-						onSuccess: () => {
-							setCurrent("");
-							setNext("");
-							onDone?.();
-						},
-					},
-				);
+				change.mutate();
 			}}
 		>
 			<Field label={t("account.currentPassword")}>
@@ -746,7 +752,7 @@ function PasswordForm({
 					onChange={(event) => setCurrent(event.target.value)}
 					autoComplete="current-password"
 					required
-					aria-describedby={!change && using.error ? `${id}-error` : undefined}
+					aria-describedby={change.error ? problemId : undefined}
 					className={FIELD}
 				/>
 			</Field>
@@ -765,12 +771,12 @@ function PasswordForm({
 			<p id={`${id}-hint`} className="text-xs text-dim">
 				{t("account.passwordHint", { min: MIN_PASSWORD })}
 			</p>
-			{!change && <PasswordResult change={using} id={`${id}-error`} />}
+			{!errorId && <PasswordResult change={change} id={problemId} />}
 			<Button
 				type="submit"
 				variant={wide ? "aurora" : "outline"}
 				size={wide ? "lg" : "default"}
-				disabled={using.isPending || next.length < MIN_PASSWORD}
+				disabled={change.isPending || next.length < MIN_PASSWORD}
 				className={wide ? undefined : "self-start"}
 			>
 				{t("account.changePassword")}
@@ -825,7 +831,9 @@ export function AccountMenu({ className }: { className: string }) {
 export function AccountSettings() {
 	const account = useAccount();
 	const { t, bytes } = useI18n();
-	const change = useChangePassword();
+	const password = useChangePassword();
+	const { change } = password;
+	const id = useId();
 	if (!account) return null;
 	const { usedBytes, quotaBytes } = account.storage;
 	return (
@@ -856,12 +864,12 @@ export function AccountSettings() {
 				title={t("account.changePassword")}
 				always={
 					(change.isSuccess || change.error != null) && (
-						<PasswordResult change={change} />
+						<PasswordResult change={change} id={`${id}-password`} />
 					)
 				}
 			>
 				<div className="max-w-sm">
-					<PasswordForm change={change} />
+					<PasswordForm password={password} errorId={`${id}-password`} />
 				</div>
 			</Row>
 			<TwoStep enabled={account.totp} />

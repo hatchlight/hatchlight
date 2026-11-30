@@ -391,7 +391,7 @@ function Translation() {
 					value={chosen}
 					options={options}
 					disabled={choose.isPending}
-					ready={providers.data != null}
+					ready={providers.data != null && settings.data != null}
 					onChoose={(value) => choose.mutate({ translateWith: value })}
 				/>
 				<Choice
@@ -399,7 +399,7 @@ function Translation() {
 					value={improveChosen}
 					options={improveOptions}
 					disabled={choose.isPending}
-					ready={providers.data != null}
+					ready={providers.data != null && settings.data != null}
 					onChoose={(value) => choose.mutate({ improveWith: value })}
 				/>
 				<Choice
@@ -407,7 +407,7 @@ function Translation() {
 					value={assistantChosen}
 					options={assistantOptions}
 					disabled={choose.isPending}
-					ready={providers.data != null}
+					ready={providers.data != null && settings.data != null}
 					onChoose={(value) => choose.mutate({ assistantWith: value })}
 				/>
 			</Group>
@@ -666,6 +666,7 @@ function AgentPanel({
 	const { name } = agent;
 	// The entry the person is asked about, before it is replaced.
 	const [asked, setAsked] = useState<string | null>(null);
+	const [returning, setReturning] = useState(false);
 	const asking = asked !== null && asked === agent.foreignId;
 	const [restart, setRestart] = useState(false);
 	const refresh = () => client.invalidateQueries({ queryKey: ["agents"] });
@@ -705,6 +706,8 @@ function AgentPanel({
 			{agent.canConnect && !same && (
 				<Button
 					variant="aurora"
+					// Taking the question back returns to where it was asked.
+					autoFocus={!asking && returning}
 					disabled={pending || !policy}
 					onClick={() => {
 						if (!policy) return;
@@ -722,7 +725,15 @@ function AgentPanel({
 				</Button>
 			)}
 			{asking && (
-				<Button variant="outline" onClick={() => setAsked(null)}>
+				<Button
+					variant="outline"
+					// The safe answer, where the keyboard goes on.
+					autoFocus
+					onClick={() => {
+						setReturning(true);
+						setAsked(null);
+					}}
+				>
 					{t("common.cancel")}
 				</Button>
 			)}

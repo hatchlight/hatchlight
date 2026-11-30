@@ -939,7 +939,7 @@
 	"settings.improveAuto": "Automatique : cet ordinateur s'il a le traducteur, sinon le service de traduction, si un est choisi",
 	"settings.improveWith": "Améliorer les prompts avec",
 	"settings.inUse": "Utilisé",
-	"settings.intro": "La langue de l'application, les assistants qui traduisent et qui voient, les clés des services payants, et les agents IA qui travaillent avec vos modèles.",
+	"settings.intro": "La langue de l'application, les aides qui traduisent et qui voient, les clés des services payants, et les agents IA qui travaillent avec vos modèles.",
 	"settings.keyConfigured": "clé configurée",
 	"settings.keyLabel": "Clé API {provider}",
 	"settings.language": "Langue",
