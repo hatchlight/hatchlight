@@ -5,6 +5,7 @@ import {
 	type ModelSpec,
 	type TurnView,
 } from "@hatchlight/core/types";
+import { type Hatch, newHatch, skipHatch } from "@hatchlight/motion";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ImagePlus, Info, Maximize2 } from "lucide-react";
 import {
@@ -210,6 +211,9 @@ function PickButton(props: {
 	);
 }
 
+/** A running job this old was under way before its card appeared. */
+const LATE_MS = 3000;
+
 export function JobCard(props: {
 	index: number;
 	job: JobView;
@@ -231,10 +235,38 @@ export function JobCard(props: {
 	const pending = job.status === "queued" || job.status === "running";
 	// Pictures that finish while watched develop; ones already done just appear.
 	const watched = useRef(pending);
+	// The egg it hatches from. A job already under way when first seen, as
+	// after a reload, may have shown its picture: that shell does not open again.
+	const late = useRef(
+		job.status === "running" &&
+			job.startedAt != null &&
+			Date.now() - job.startedAt > LATE_MS,
+	);
+	const hatch = useRef<Hatch | null>(null);
+	const ended = useRef(!pending);
+	const attempt = useRef(0);
+	// Trying again starts over with a whole egg.
+	if (pending && ended.current) {
+		hatch.current = null;
+		late.current = false;
+		watched.current = true;
+		attempt.current++;
+	}
+	ended.current = !pending;
+	hatch.current ??= newHatch(late.current);
+	if (late.current && progress?.preview && hatch.current.seenAt === null) {
+		skipHatch(hatch.current);
+	}
 	// Once the model has shown the picture forming, the final one continues
 	// from there rather than starting over from noise.
 	const shown = useRef(false);
 	if (progress?.preview) shown.current = true;
+	else if (job.status === "queued") shown.current = false;
+	// A job that stops while its egg is whole leaves it dark in its place.
+	const stopped =
+		(job.status === "failed" || job.status === "canceled") &&
+		watched.current &&
+		hatch.current.seenAt === null;
 	const [width, height] = (
 		job.params.aspectRatio ?? (model?.media === "video" ? "16:9" : "1:1")
 	)
@@ -264,17 +296,28 @@ export function JobCard(props: {
 			className="rise-in flex min-w-0 flex-col gap-2"
 			style={{ "--i": props.index } as CSSProperties}
 		>
+			{(pending || stopped) && (
+				<LatentFrame
+					// A new egg is drawn from the start, without the last one's picture.
+					key={attempt.current}
+					ratio={ratio}
+					fraction={fraction}
+					preview={
+						progress?.preview ? previewUrl(job.id, progress.preview) : undefined
+					}
+					hatch={hatch.current}
+					state={
+						stopped
+							? "stopped"
+							: job.status === "queued"
+								? "waiting"
+								: "running"
+					}
+					seed={props.index}
+				/>
+			)}
 			{pending && (
 				<>
-					<LatentFrame
-						ratio={ratio}
-						fraction={fraction}
-						preview={
-							progress?.preview
-								? previewUrl(job.id, progress.preview)
-								: undefined
-						}
-					/>
 					{/* Below the picture, so nothing covers it while it forms. */}
 					{/* Name and Cancel, then what is happening, then the bar: a
 					    narrow card still shows each in full. */}
@@ -435,6 +478,8 @@ export function JobCard(props: {
 											alt={`${name}: ${props.prompt}`}
 											fresh={watched.current}
 											from={shown.current ? 0.85 : 0}
+											hatch={hatch.current ?? undefined}
+											seed={props.index}
 											ratio={ratio}
 											className="w-full rounded-2xl"
 										/>
