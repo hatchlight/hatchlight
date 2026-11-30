@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,7 +25,13 @@ function compileCommands(text: string): string[] {
 }
 
 function ignoresFolder(command: string): boolean {
-	const words = command.split(/[\s"'`,]+/);
+	// What stands between quotes is one argument: Bun takes two flags in it
+	// for one it does not know, and says nothing. What is filled in later
+	// (`${...}`) is not read here, so it is no flag either.
+	const words = (
+		command.replace(/\$\{[^}]*\}/g, "?").match(/"[^"]*"|'[^']*'|[^\s"',`]+/g) ??
+		[]
+	).map((word) => word.replace(/^["']|["']$/g, ""));
 	return (
 		[BUNFIG, DOTENV].every((flag) => words.includes(flag)) &&
 		!words.some((word) => word.startsWith("--compile-autoload-"))
@@ -39,6 +46,11 @@ describe("every build that compiles a program ignores the folder it starts in", 
 			`bun build --compile a.ts && echo ${BUNFIG} ${DOTENV}`,
 			`bun build --compile ${BUNFIG} a.ts`,
 			`bun build --compile ${DOTENV} a.ts`,
+			`bun build --compile "${BUNFIG} ${DOTENV}" a.ts`,
+			`bun build --compile '${BUNFIG} ${DOTENV}' a.ts`,
+			`Bun.spawn(["bun", "build", "--compile", "${BUNFIG} ${DOTENV}"])`,
+			`$\`bun build --compile \${"${BUNFIG} ${DOTENV}"} a.ts\``,
+			`$\`bun build --compile \${\`${BUNFIG} ${DOTENV}\`} a.ts\``,
 			`bun build --compile ${BUNFIG} ${DOTENV} --compile-autoload-bunfig a.ts`,
 			`bun build --compile ${BUNFIG} ${DOTENV} --compile-autoload-dotenv a.ts`,
 		];
@@ -47,9 +59,14 @@ describe("every build that compiles a program ignores the folder it starts in", 
 		}
 		const good = `bun build --compile \\\n\t${BUNFIG} \\\n\t${DOTENV} a.ts`;
 		expect(compileCommands(good).map(ignoresFolder)).toEqual([true]);
+		const list = `["bun", "build", "--compile", "${BUNFIG}", "${DOTENV}"]`;
+		expect(compileCommands(list).map(ignoresFolder)).toEqual([true]);
 	});
 
-	test("in the repository's files", async () => {
+	// Which files are ours is git's to say: a copy without it has no answer.
+	const inGit = existsSync(join(root, ".git")) && Bun.which("git") !== null;
+	const name = `in the repository's files${inGit ? "" : " (needs git and the .git folder)"}`;
+	test.skipIf(!inGit)(name, async () => {
 		// The files git has or would take, so a new build counts before its
 		// commit, and dependencies never do.
 		const listed = Bun.spawnSync(
@@ -80,7 +97,8 @@ describe("every build that compiles a program ignores the folder it starts in", 
 					.map((command) => `${name}: ${command.trim()}`),
 			);
 			// Bun.build spells it as an option.
-			if (/\bBun\.build\(/.test(text) && /\bcompile\b/.test(text)) {
+			const api = /\bBun\.build\(|\{[^}]*\bbuild\b[^}]*\} from "bun"/;
+			if (api.test(text) && /\bcompile\b/.test(text)) {
 				const off = ["autoloadBunfig", "autoloadDotenv"].every((option) =>
 					new RegExp(`\\b${option}:\\s*false\\b`).test(text),
 				);
@@ -129,7 +147,10 @@ describe("a compiled program in a folder with a bunfig.toml and a .env", () => {
 			process.platform === "win32" ? `${name}.exe` : name,
 		);
 		// Tests set NODE_ENV to "test", and Bun then skips .env.local.
-		const { BUN_OPTIONS: _, NODE_ENV: __, ...env } = process.env;
+		const env = { ...process.env };
+		for (const name of ["BUN_OPTIONS", "NODE_ENV", "FROM_A", "FROM_B"]) {
+			delete env[name];
+		}
 		const built = Bun.spawnSync(
 			[process.execPath, "build", "--compile", ...flags]
 				.concat(join(dir, "program.ts"))
@@ -156,15 +177,19 @@ describe("a compiled program in a folder with a bunfig.toml and a .env", () => {
 
 // BUN_BE_BUN makes the program plain Bun, which the flags do not reach.
 test("a health check that runs the program as Bun starts in /", async () => {
-	for (const name of ["Dockerfile", "deploy/huggingface/Dockerfile"]) {
+	const ports = { Dockerfile: 4096, "deploy/huggingface/Dockerfile": 7860 };
+	for (const [name, port] of Object.entries(ports)) {
 		const text = await Bun.file(join(root, name)).text();
 		const checks = [...text.matchAll(/\bCMD (\[.*BUN_BE_BUN.*\])$/gm)];
 		expect(checks).toHaveLength(1);
-		expect(JSON.parse(checks[0]?.[1] ?? "[]").slice(0, 4)).toEqual([
+		expect(JSON.parse(checks[0]?.[1] ?? "[]")).toEqual([
 			"env",
 			"-C",
 			"/",
 			"BUN_BE_BUN=1",
+			"/opt/hatchlight/bin/hatchlight",
+			"-e",
+			`fetch('http://127.0.0.1:${port}/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))`,
 		]);
 	}
 });
