@@ -19,8 +19,9 @@ ENV HATCHLIGHT_MODE=demo \
 USER 1000:1000
 EXPOSE 7860
 
+# From /, as in the image: see its Dockerfile.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-	CMD ["env", "BUN_BE_BUN=1", "/opt/hatchlight/bin/hatchlight", "-e", "fetch('http://127.0.0.1:7860/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+	CMD ["env", "-C", "/", "BUN_BE_BUN=1", "/opt/hatchlight/bin/hatchlight", "-e", "fetch('http://127.0.0.1:7860/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/demo-start"]
 CMD ["serve", "--port", "7860"]

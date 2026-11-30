@@ -25,6 +25,13 @@ The desktop app does not put a `hatchlight` command on your system. To
 connect an agent to the desktop app, use **Settings > AI agents** in
 the app: see [below](#use-it-from-an-ai-agent).
 
+From a checkout or with the npm package, run it only from folders you trust;
+for an agent, that is the folder it works in. Bun reads the folder's
+`bunfig.toml`, `tsconfig.json` and `.env` before Hatchlight starts, and `bunx`
+prefers a `hatchlight` in its `node_modules`: Hatchlight cannot prevent those
+from running code. The programs we compile, in the desktop app and the Docker
+image, do not read these files.
+
 Every command has `--help`, and `hatchlight --help` lists them all.
 
 ## Make pictures from the terminal
@@ -207,7 +214,9 @@ files from Hugging Face: an API token cannot.
 your shell; its `--help` says where to put it.
 
 Keys can also come from the environment: `FAL_KEY`, `OPENAI_API_KEY`,
-`GEMINI_API_KEY`, `REPLICATE_API_TOKEN`, `OPENROUTER_API_KEY`.
+`GEMINI_API_KEY`, `REPLICATE_API_TOKEN`, `OPENROUTER_API_KEY`. Export them,
+or save them in the app: the desktop app and the Docker image do not read a
+`.env` in the folder they start from.
 
 ## Use it from an AI agent
 

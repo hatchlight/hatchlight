@@ -296,7 +296,10 @@ Everything is set through the environment. The image sets the first group.
 
 Cloud keys can also come from the environment: `FAL_KEY`, `OPENAI_API_KEY`,
 `GEMINI_API_KEY`, `REPLICATE_API_TOKEN`, `OPENROUTER_API_KEY`. They are the
-server's: only people allowed to use paid models spend on them.
+server's: only people allowed to use paid models spend on them. Pass them to
+the container (`-e`, or Compose's `environment:` or `env_file:`) or save them
+in the app: Hatchlight does not read a `.env` inside the container. The `.env`
+that Docker Compose reads for its own files works as before.
 
 To use the models of ComfyUI, AUTOMATIC1111, Forge, Forge Neo, SwarmUI or Stability Matrix
 already on the server, mount their folder into the container (for example

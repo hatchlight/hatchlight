@@ -174,7 +174,8 @@ bun run start
 
 This opens `http://localhost:4096`. `bun run start --help` lists the options.
 Keys can also come from the environment: `FAL_KEY`, `OPENAI_API_KEY`,
-`GEMINI_API_KEY`, `REPLICATE_API_TOKEN`, `OPENROUTER_API_KEY`.
+`GEMINI_API_KEY`, `REPLICATE_API_TOKEN`, `OPENROUTER_API_KEY`. Export them,
+or save them in the app: the desktop app does not read a `.env` file.
 
 **As a server** for the people of your home or a small team, on a home
 server or NAS with an NVIDIA card: run the Docker image, with accounts and a

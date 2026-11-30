@@ -140,7 +140,9 @@ await step("Compiling the server for Windows", async () => {
 		join(dir, PROGRAM),
 		join(dir, `${PROGRAM}.old-${Date.now()}`),
 	).catch(() => {});
-	await $`bun build --compile --minify --target=bun-windows-x64 ${join(root, "packages/cli/src/index.ts")} --outfile ${join(dir, PROGRAM)}`.quiet();
+	// The folder it is started from may be someone else's: no bunfig.toml or
+	// .env is read there, since either can make it run code.
+	await $`bun build --compile --no-compile-autoload-bunfig --no-compile-autoload-dotenv --minify --target=bun-windows-x64 ${join(root, "packages/cli/src/index.ts")} --outfile ${join(dir, PROGRAM)}`.quiet();
 	await rm(join(dir, "resources"), { recursive: true, force: true });
 	await cp(join(root, "apps/web/dist"), join(dir, "resources/web"), {
 		recursive: true,

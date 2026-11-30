@@ -40,7 +40,9 @@ const outfile = join(
 );
 
 await mkdir(join(tauri, "binaries"), { recursive: true });
-await $`bun build --compile --minify --target=${bunTarget} ${join(root, "packages", "cli", "src", "index.ts")} --outfile ${outfile}`;
+// The folder it is started from may be someone else's: no bunfig.toml or
+// .env is read there, since either can make it run code.
+await $`bun build --compile --no-compile-autoload-bunfig --no-compile-autoload-dotenv --minify --target=${bunTarget} ${join(root, "packages", "cli", "src", "index.ts")} --outfile ${outfile}`;
 
 const resources = join(tauri, "resources");
 await rm(resources, { recursive: true, force: true });
