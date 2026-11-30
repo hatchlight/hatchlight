@@ -51,6 +51,13 @@ describe("hatch", () => {
 		expect(hatch.openMs).toBe(300);
 	});
 
+	test("a job never seen running is not taken for a quick one", () => {
+		const hatch = newHatch();
+		stepHatch(hatch, { fraction: undefined, dim: 0.55 }, 0);
+		openHatch(hatch, 60_000);
+		expect(hatch.openMs).toBe(750);
+	});
+
 	test("a job under way shows its crack without replaying it", () => {
 		const hatch = newHatch(true);
 		stepHatch(hatch, running(), 0);

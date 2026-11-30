@@ -1,15 +1,15 @@
 import {
 	develop,
-	egg,
-	type Hatch,
+	egg as drawEgg,
 	hatchAt,
 	latent,
 	loadImage,
-	openHatch,
+	skipHatch,
 	stepHatch,
 } from "@hatchlight/motion";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import shellUrl from "./assets/egg-shell.jpg";
+import { type Egg, openEgg } from "./hatching";
 
 /** Develop and latent frames redraw at film speed: lively, and cheap. */
 export const FRAME_MS = 1000 / 24;
@@ -17,9 +17,11 @@ const DEVELOP_MS = 1600;
 /** Canvases stay small; they are covered by the real picture once done. */
 const CANVAS_MAX = 480;
 
-export const reduceMotion = () =>
-	typeof window !== "undefined" &&
-	window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reducedMotion =
+	typeof window !== "undefined" && window.matchMedia
+		? window.matchMedia("(prefers-reduced-motion: reduce)")
+		: null;
+export const reduceMotion = () => reducedMotion?.matches ?? false;
 
 function canvasSize(ratio: number): [number, number] {
 	return ratio >= 1
@@ -45,6 +47,13 @@ function readShell(): Promise<void> {
 /** How dark the egg is while the job waits, and once it stopped. */
 const DIM = { waiting: 0.55, running: 0, stopped: 0.65 };
 
+function darken(element: HTMLCanvasElement, dim: number): void {
+	const ctx = element.getContext("2d");
+	if (!ctx || dim <= 0) return;
+	ctx.fillStyle = `rgba(13, 13, 16, ${dim})`;
+	ctx.fillRect(0, 0, element.width, element.height);
+}
+
 /** How far in focus a picture still being made is. */
 const forming = (fraction: number | undefined) =>
 	0.35 + 0.55 * (fraction ?? 0.5);
@@ -59,48 +68,56 @@ export function LatentFrame(props: {
 	fraction: number | undefined;
 	/** The picture as the model has it now, when it shows one. */
 	preview?: string;
-	hatch: Hatch;
+	egg: Egg;
 	state: keyof typeof DIM;
 	/** Keeps eggs side by side from moving together. */
 	seed: number;
 }) {
 	const canvas = useRef<HTMLCanvasElement>(null);
-	const { hatch } = props;
+	const { egg } = props;
+	const { hatch } = egg;
 	// Read by the animation loop without restarting it on every progress event.
 	const latest = useRef(props);
 	latest.current = props;
-	const picture = useRef<HTMLImageElement | null>(null);
 	const [width, height] = canvasSize(props.ratio);
 
 	const paint = useRef((element: HTMLCanvasElement, now: number) => {
-		const { hatch, fraction, state, seed } = latest.current;
+		const { egg, fraction, state, seed } = latest.current;
+		const { hatch, picture } = egg;
 		const still = reduceMotion();
 		stepHatch(hatch, { fraction, dim: DIM[state] }, now);
 		if (still) {
 			// Nothing moves by itself: each change is drawn where it ended.
 			hatch.dim = DIM[state];
 			hatch.crack = Math.max(hatch.crack, fraction ?? 0);
-			if (picture.current) develop(element, picture.current, 0.9);
+			if (picture) develop(element, picture, 0.9);
 			else if (shell)
-				egg(element, {
+				drawEgg(element, {
 					shell,
 					progress: hatch.crack,
 					dim: hatch.dim,
 					still,
 				});
 			else latent(element, 0.3, 0);
+			if (picture) darken(element, hatch.dim);
 			return;
 		}
 		const moment = hatchAt(hatch, now);
-		if (picture.current && (moment.phase === "picture" || !shell)) {
+		if (
+			picture &&
+			(moment.phase === "picture" || !shell || state === "stopped")
+		) {
+			// Shown without its egg: a texture that comes late covers nothing.
+			if (moment.phase !== "picture") skipHatch(hatch);
 			// Comes in softly where the shell was.
-			const since = moment.phase === "picture" ? moment.since : 0;
-			const entering = shell ? 0.2 + 0.8 * Math.min(1, since / 800) : 1;
-			develop(element, picture.current, forming(fraction) * entering);
+			const since = moment.phase === "picture" ? moment.since : Infinity;
+			const entering = 0.2 + 0.8 * Math.min(1, since / 800);
+			develop(element, picture, forming(fraction) * entering);
+			darken(element, hatch.dim);
 		} else if (shell && moment.phase !== "picture") {
 			const open = moment.phase === "open" ? moment.open : 0;
 			const crack = moment.phase === "egg" ? moment.crack : 1;
-			egg(element, {
+			drawEgg(element, {
 				shell,
 				progress: hatch.known || crack > 0 ? crack : undefined,
 				open,
@@ -118,9 +135,10 @@ export function LatentFrame(props: {
 		let current = true;
 		loadImage(props.preview)
 			.then((image) => {
-				if (!current) return;
-				picture.current = image;
-				openHatch(hatch, performance.now());
+				// One that comes after the job stopped has nothing left to open.
+				if (!current || latest.current.state === "stopped") return;
+				egg.picture = image;
+				openEgg(egg, performance.now());
 				const element = canvas.current;
 				if (element && reduceMotion()) {
 					paint.current(element, performance.now());
@@ -130,7 +148,7 @@ export function LatentFrame(props: {
 		return () => {
 			current = false;
 		};
-	}, [props.preview, hatch]);
+	}, [props.preview, egg]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: with reduced motion nothing else redraws the egg as the job advances
 	useEffect(() => {
@@ -152,13 +170,13 @@ export function LatentFrame(props: {
 		let last = 0;
 		const draw = () => {
 			const now = performance.now();
+			const { state } = latest.current;
+			const settled = Math.abs(hatch.dim - DIM[state]) < 0.01;
 			// An egg that stopped needs no more drawing once it has darkened.
-			if (
-				latest.current.state === "stopped" &&
-				Math.abs(hatch.dim - DIM.stopped) < 0.01
-			)
-				return;
+			if (state === "stopped" && settled) return;
 			frame = requestAnimationFrame(draw);
+			// Nor does one waiting, until its job starts.
+			if (state === "waiting" && settled && last > 0) return;
 			// The opening is quick, so it uses every frame the screen has.
 			if (hatchAt(hatch, now).phase !== "open" && now - last < FRAME_MS) return;
 			last = now;
@@ -200,8 +218,10 @@ export function DevelopedImage(props: {
 	 */
 	from?: number;
 	/** The egg it comes out of, when it was seen being made. */
-	hatch?: Hatch;
+	egg?: Egg | null;
 	seed?: number;
+	/** The first of its job, which is the one the model showed forming. */
+	first?: boolean;
 	/** Width over height, to hold the frame's shape before the image loads. */
 	ratio: number;
 	className?: string;
@@ -211,15 +231,19 @@ export function DevelopedImage(props: {
 	// Behind a shell still closed, none of it was seen yet.
 	const [from] = useState(() => {
 		const closed =
-			props.hatch &&
-			hatchAt(props.hatch, performance.now()).phase !== "picture";
+			shell &&
+			props.egg &&
+			hatchAt(props.egg.hatch, performance.now()).phase !== "picture";
 		return Math.min(props.from ?? 0, closed ? 0.3 : 1);
 	});
 	const [developing, setDeveloping] = useState(
 		() => props.fresh && !reduceMotion(),
 	);
 
-	const { hatch, seed = 0 } = props;
+	const { seed = 0, first = false } = props;
+	// Its own egg, even if the job is tried again meanwhile.
+	const [egg] = useState(props.egg);
+	const hatch = egg?.hatch;
 	const [firstRatio] = useState(props.ratio);
 
 	// Before the first paint, so the egg does not blink as it changes hands.
@@ -240,7 +264,7 @@ export function DevelopedImage(props: {
 			if (moment?.phase !== "open" && time - last < FRAME_MS) return;
 			last = time;
 			if (moment && hatch && shell && moment.phase !== "picture") {
-				egg(element, {
+				drawEgg(element, {
 					shell,
 					progress:
 						moment.phase === "open"
@@ -256,7 +280,12 @@ export function DevelopedImage(props: {
 				});
 				return;
 			}
-			if (!image) return;
+			if (!image) {
+				// Until it arrives, what the model last showed, or light.
+				if (first && egg?.picture) develop(element, egg.picture, from);
+				else latent(element, 1, time);
+				return;
+			}
 			start ??= time;
 			const t = Math.min(1, (time - start) / DEVELOP_MS);
 			// Fast at first, lingering as the last details come in.
@@ -272,7 +301,7 @@ export function DevelopedImage(props: {
 				if (stopped) return;
 				image = loaded;
 				last = 0;
-				if (hatch) openHatch(hatch, performance.now());
+				if (egg) openEgg(egg, performance.now());
 				cancelAnimationFrame(frame);
 				draw();
 			})
@@ -281,7 +310,7 @@ export function DevelopedImage(props: {
 			stopped = true;
 			cancelAnimationFrame(frame);
 		};
-	}, [developing, props.src, from, hatch, seed, firstRatio]);
+	}, [developing, props.src, from, egg, hatch, seed, first, firstRatio]);
 
 	return (
 		<span
@@ -294,7 +323,8 @@ export function DevelopedImage(props: {
 				loading="lazy"
 				className={`${props.className ?? ""} ${
 					developing
-						? "opacity-0"
+						? // Out of the way, so the frame keeps its shape until the end.
+							"absolute inset-0 h-full opacity-0"
 						: // A developed print is already on screen; only the others fade in.
 							props.fresh
 							? ""

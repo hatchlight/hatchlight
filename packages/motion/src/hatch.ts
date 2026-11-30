@@ -78,7 +78,8 @@ export function openHatch(hatch: Hatch, now: number): void {
 	hatch.seenAt = now;
 	hatch.seenCrack = hatch.crack;
 	hatch.dim = 0;
-	const quick = !hatch.joined && now - (hatch.startedAt ?? now) < QUICK_MS;
+	// Nothing was drawn while it ran, as in a hidden tab: not known to be quick.
+	const quick = hatch.startedAt !== null && now - hatch.startedAt < QUICK_MS;
 	hatch.openMs = quick ? QUICK_OPEN_MS : OPEN_MS;
 }
 
