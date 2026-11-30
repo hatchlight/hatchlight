@@ -167,8 +167,10 @@ function PromptInputTextarea({
 			value={value}
 			onChange={handleChange}
 			onKeyDown={handleKeyDown}
+			// The box around it shows the focus; a rule of the page would draw a
+			// second one here.
 			className={cn(
-				"min-h-[44px] w-full resize-none rounded-none border-none bg-transparent px-0 py-1.5 text-base leading-relaxed text-ink shadow-none outline-none placeholder:text-dim focus-visible:ring-0 md:text-base dark:bg-transparent",
+				"min-h-[44px] w-full resize-none rounded-none border-none bg-transparent px-0 py-1.5 text-base leading-relaxed text-ink shadow-none outline-none! placeholder:text-dim focus-visible:ring-0 md:text-base dark:bg-transparent",
 				className,
 			)}
 			rows={1}

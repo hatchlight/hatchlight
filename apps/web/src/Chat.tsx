@@ -41,7 +41,7 @@ import { DevelopedImage, LatentFrame } from "./Develop";
 import { duration, usd } from "./format";
 import { useTour } from "./GuidedTour";
 import { eggOf, leavesEgg } from "./hatching";
-import { Inspector } from "./Inspector";
+import { Inspector, useCharacterCheck } from "./Inspector";
 import { type I18n, useI18n } from "./i18n";
 import { Lightbox, type LightboxItem } from "./Lightbox";
 import { type JobProgress, useProgress } from "./live";
@@ -86,6 +86,7 @@ function Elapsed({ since }: { since: number }) {
 
 /** A small action under a picture, named by its tooltip. */
 function PictureAction(props: {
+	id?: string;
 	label: string;
 	icon: ReactElement;
 	disabled?: boolean;
@@ -98,6 +99,7 @@ function PictureAction(props: {
 					<Button
 						variant="ghost"
 						size="icon-sm"
+						id={props.id}
 						aria-label={props.label}
 						disabled={props.disabled}
 						onClick={props.onClick}
@@ -216,6 +218,8 @@ export function JobCard(props: {
 	job: JobView;
 	prompt: string;
 	model: ModelSpec | undefined;
+	/** The picture in the panel, which is marked. */
+	chosenId?: string;
 	onOpen(item: LightboxItem): void;
 	onUseAsReference(assetId: string): void;
 	/** Makes a picture larger, when an upscaler is installed: by how much. */
@@ -447,8 +451,10 @@ export function JobCard(props: {
 									<button
 										type="button"
 										aria-label={t("job.openImage", { model: name })}
+										id={`picture-${asset.id}`}
+										aria-current={props.chosenId === asset.id || undefined}
 										onClick={open}
-										className="block w-full rounded-2xl outline-none focus-visible:ring-3 focus-visible:ring-ring/60"
+										className="block w-full rounded-2xl outline-none focus-visible:ring-3 focus-visible:ring-ring/60 aria-[current=true]:ring-2 aria-[current=true]:ring-ink"
 									>
 										<DevelopedImage
 											src={assetUrl(asset.id)}
@@ -485,6 +491,7 @@ export function JobCard(props: {
 										)}
 										{video ? (
 											<PictureAction
+												id={`picture-${asset.id}`}
 												label={t("job.details")}
 												icon={<Info />}
 												onClick={open}
@@ -540,6 +547,8 @@ function TurnBlock(props: {
 	/** Which turn it is, and how it was asked for. */
 	label: string;
 	models: Map<string, ModelSpec>;
+	/** The picture in the panel. */
+	chosenId?: string;
 	onOpen(item: LightboxItem): void;
 	onUseAsReference(assetId: string): void;
 	upscale?: { factor: number; busy: boolean; run(assetId: string): void };
@@ -548,18 +557,20 @@ function TurnBlock(props: {
 	const i18n = useI18n();
 	const { t } = i18n;
 	const comparison = useComparison(turn, props.models);
+	// Models that make several pictures each need the room.
+	const several = turn.jobs.some(
+		(job) => job.assets.length > 1 || job.params.count > 1,
+	);
 	return (
 		<article className="flex flex-col gap-3.5">
-			<header className="rise-in flex flex-col gap-1 md:flex-row md:items-baseline md:gap-3">
-				<span className="shrink-0 font-mono text-[11px] tracking-[0.14em] text-dim uppercase">
-					{props.label}
-				</span>
-				<p className="whitespace-pre-wrap leading-snug text-[#e4e4e7]">
+			<header className="rise-in flex flex-col items-end gap-1">
+				<p className="max-w-[85%] rounded-2xl bg-panel px-4 py-2.5 leading-snug wrap-break-word whitespace-pre-wrap text-[#e4e4e7]">
 					{turn.prompt}
 				</p>
+				<span className="px-1 text-xs text-dim">{props.label}</span>
 			</header>
 			{turn.referenceAssetIds.length > 0 && (
-				<div className="flex gap-2">
+				<div className="flex justify-end gap-2">
 					{turn.referenceAssetIds.map((id) => (
 						<img
 							key={id}
@@ -577,7 +588,11 @@ function TurnBlock(props: {
 			<div
 				className={cn(
 					"grid gap-3.5",
-					turn.jobs.length > 1 ? "sm:grid-cols-2" : "max-w-xl",
+					turn.jobs.length > 2 && !several
+						? "sm:grid-cols-2 md:grid-cols-3"
+						: turn.jobs.length > 1
+							? "sm:grid-cols-2"
+							: "max-w-xl",
 				)}
 			>
 				{comparison.jobs.map((job, index) => (
@@ -587,6 +602,7 @@ function TurnBlock(props: {
 						job={job}
 						prompt={turn.prompt}
 						model={props.models.get(job.modelId)}
+						chosenId={props.chosenId}
 						onOpen={props.onOpen}
 						onUseAsReference={props.onUseAsReference}
 						upscale={props.upscale}
@@ -668,9 +684,7 @@ export function Chat({
 	const deciding = !sessionId && !skipped && sessions.isPending;
 	const [open, setOpen] = useState<LightboxItem | null>(null);
 	// The picture in the inspector, once one is chosen.
-	const [selected, setSelected] = useState<LightboxItem | null>(null);
-	// On narrow screens the inspector opens over the turns.
-	const [inspecting, setInspecting] = useState(false);
+	const [selected, setSelected] = useState<string | null>(null);
 	// The picture of a series' character, chosen in this session.
 	const [character, setCharacter] = useState<{
 		sessionId: string | undefined;
@@ -746,28 +760,56 @@ export function Chat({
 		assistant.data?.entries.flatMap((e) => (e.turnId ? [e.turnId] : [])),
 	);
 	const turns = session.data?.turns ?? [];
-	// Until one is chosen, the newest picture made is shown.
-	// In a blind comparison it goes by its letter, as in the turn.
-	const latest = turns.toReversed().flatMap((turn) => {
-		const hidden = namesHidden(turn, settings.data?.blindPicks === true);
-		const order = blindOrder(turn.jobs, turn.id);
-		return turn.jobs.flatMap((job) =>
-			job.assets.map((asset) =>
-				itemOf(
-					turn,
-					job,
-					asset,
-					byId.get(job.modelId),
-					hidden
-						? t("compare.blindName", {
-								letter: blindLetter(order.indexOf(job)),
-							})
-						: undefined,
-				),
-			),
-		);
-	})[0];
-	const shown = selected ?? latest ?? null;
+	// Read from its turn each time: it may be deleted, or its model's name
+	// hidden again in a blind comparison.
+	const shown =
+		turns
+			.flatMap((turn) => {
+				const hidden = namesHidden(turn, settings.data?.blindPicks !== false);
+				const order = blindOrder(turn.jobs, turn.id);
+				return turn.jobs.flatMap((job) =>
+					job.assets
+						.filter((asset) => asset.id === selected)
+						.map((asset) =>
+							itemOf(
+								turn,
+								job,
+								asset,
+								byId.get(job.modelId),
+								hidden
+									? t("compare.blindName", {
+											letter: blindLetter(order.indexOf(job)),
+										})
+									: undefined,
+							),
+						),
+				);
+			})
+			.at(0) ?? null;
+	// A sheet keeps the picture until it has gone.
+	const [lastShown, setLastShown] = useState<LightboxItem | null>(null);
+	if (
+		shown &&
+		(lastShown?.assetId !== shown.assetId ||
+			// Its name too: a blind comparison shows and hides it.
+			lastShown.modelName !== shown.modelName)
+	)
+		setLastShown(shown);
+	const inPanel = shown ?? lastShown;
+	// Over the turns, the picture gives way to what was asked of it.
+	const giveWay = () => {
+		if (!window.matchMedia(ROOMY).matches) setSelected(null);
+	};
+	const check = useCharacterCheck();
+	const hasPictures = turns.some((turn) =>
+		turn.jobs.some((job) => job.assets.length > 0),
+	);
+	const leave = () => {
+		const id = shown?.assetId;
+		setSelected(null);
+		// Back to the picture it was about.
+		if (id) document.getElementById(`picture-${id}`)?.focus();
+	};
 	const videoIds = new Set(
 		turns.flatMap((turn) =>
 			turn.jobs.flatMap((job) =>
@@ -812,7 +854,12 @@ export function Chat({
 				</div>
 			) : (
 				!deciding && (
-					<div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] lg:grid-cols-[280px_minmax(0,1fr)] roomy:grid-cols-[300px_minmax(0,1fr)_320px]">
+					<div
+						className={cn(
+							"grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] grid-cols-[minmax(0,1fr)]",
+							shown && "roomy:grid-cols-[minmax(0,1fr)_320px]",
+						)}
+					>
 						<Composer
 							models={models.data ?? []}
 							providers={providers.data ?? []}
@@ -824,13 +871,14 @@ export function Chat({
 							inspector={{
 								content: (
 									<Inspector
-										item={shown}
+										item={inPanel}
+										check={check}
 										onOpen={(item) => {
-											setInspecting(false);
+											giveWay();
 											setOpen(item);
 										}}
 										onUseAsReference={(id) => {
-											setInspecting(false);
+											giveWay();
 											addReference(id);
 										}}
 										upscale={upscale}
@@ -838,25 +886,33 @@ export function Chat({
 											sessionId && !demo ? href.talk(sessionId) : undefined
 										}
 										onDeleted={() => {
-											setInspecting(false);
 											setSelected(null);
 										}}
 										// A public demo has no model to compare with.
 										character={
-											shown && !demo ? characterOf(shown.assetId) : undefined
+											inPanel && !demo
+												? characterOf(inPanel.assetId)
+												: undefined
 										}
 									/>
 								),
 								chosen: shown != null,
-								thumb:
-									shown?.mime.startsWith("image/") === true
-										? assetUrl(shown.assetId)
-										: undefined,
-								open: inspecting,
-								onOpenChange: setInspecting,
+								onClose: leave,
 							}}
 						>
-							<div className="flex flex-col gap-8 px-4 py-5 md:px-7 md:py-6">
+							<div className="mx-auto flex w-full max-w-[820px] flex-col gap-10 px-4 py-5 md:px-7 md:py-6">
+								{turns.length > 0 && (
+									// Its room is kept: nothing moves as a picture comes or is
+									// chosen.
+									<p
+										className={cn(
+											"text-center text-[13px] text-dim",
+											(shown || !hasPictures) && "invisible",
+										)}
+									>
+										{t("inspector.empty")}
+									</p>
+								)}
 								{loadError && (
 									<p className="text-sm text-danger">
 										{i18n.explain(loadError)}
@@ -888,10 +944,9 @@ export function Chat({
 												.filter(Boolean)
 												.join(" · ")}
 											models={byId}
+											chosenId={shown?.assetId}
 											onOpen={(item) => {
-												setSelected(item);
-												// A sheet below the column width; a column above it.
-												setInspecting(!window.matchMedia(ROOMY).matches);
+												setSelected(item.assetId);
 											}}
 											onUseAsReference={addReference}
 											upscale={upscale}
@@ -917,7 +972,7 @@ export function Chat({
 	);
 }
 
-/** A picture or video made, as the inspector and the lightbox show it. */
+/** A picture or video made, as the panel shows it. */
 function itemOf(
 	turn: TurnView,
 	job: JobView,

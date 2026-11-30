@@ -20,7 +20,7 @@
   <a href="https://glama.ai/mcp/servers/hatchlight/hatchlight"><img src="https://glama.ai/mcp/servers/hatchlight/hatchlight/badges/score.svg" alt="Hatchlight MCP server on Glama"></a>
 </p>
 
-![Hatchlight: one prompt sent to SDXL Turbo and Stable Diffusion XL on this computer, both pictures forming side by side, each with its time (the wait is sped up 7×, as the video says)](.github/assets/compare.gif)
+![Hatchlight: one prompt sent to SDXL Turbo and Stable Diffusion XL on this computer, both pictures forming side by side, each with its time (the wait is sped up 4×, as the video says)](.github/assets/compare.gif)
 
 Make pictures and videos with many AI models, side by side. Run them on your
 own graphics card for free, or use the services you already pay for with your
@@ -103,9 +103,9 @@ detailed one. The language models that do this on your computer are chosen
 in **Settings**, as a list to install from: Qwen3 4B writes, and Qwen2.5-VL or
 Qwen3-VL (4B or 8B) look at pictures.
 
-![Hatchlight: a chat with the assistant, showing three takes of a fox in the snow from three models on this computer](.github/assets/chat.webp)
+![Hatchlight: a chat with the assistant, where the assistant on this computer compares three takes of a fox in the snow and says which it recommends](.github/assets/chat.webp)
 
-![The Advanced view: next-prompt settings on the left, results per model in the middle, the chosen picture on the right](.github/assets/advanced.webp)
+![The Advanced view: one prompt, three models side by side, and the chosen picture with what to do next](.github/assets/advanced.webp)
 
 **A gallery.** Every result is saved on your computer with the prompt and
 settings that made it, and you can search it.

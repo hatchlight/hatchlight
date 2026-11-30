@@ -78,7 +78,7 @@
 
 @theme inline {
 	/* From here the Advanced screen gives the chosen picture a column (ROOMY). */
-	--breakpoint-roomy: 90rem;
+	--breakpoint-roomy: 75rem;
 	--color-bg: var(--bg);
 	--color-rail: var(--rail);
 	--color-panel: var(--panel);

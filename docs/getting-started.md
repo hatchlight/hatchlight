@@ -157,10 +157,12 @@ worked in two ways, switched at the top:
   pictures. The assistant needs a key for OpenAI, Google or OpenRouter. In
   the Windows app it can also run on your computer, for free, once its
   language model is installed in **Settings**.
-- **Advanced**: every setting in view, with no assistant needed. Choose one
-  or more **Models** and write a prompt: each model makes its own take, side
-  by side, with its time and cost. Click a picture to choose it; the panel on
-  the side shows what to do next, and **Open large** shows it full size.
+- **Advanced**: every setting within reach, with no assistant needed. The
+  buttons under the prompt open them: the models, the **Format** (ratio,
+  how many and how long), and **More** (references, guide, characters, styles and LoRAs).
+  Choose one or more models and write a prompt: each makes its own take, side
+  by side, with its time and cost. Click a picture to choose it; a panel opens
+  with what to do next, and **Open large** shows it full size.
 
 Both show the same session, so you can switch at any time.
 
@@ -239,8 +241,8 @@ Any picture can be the start of the next one. Click it, then:
   Real-ESRGAN model is installed from **Models**.
 - **Talk about it**: ask the assistant about this picture.
 
-Once a picture is the reference, the **Advanced** view shows it under
-**Reference images**, with more tools:
+Once a picture is the reference, the **Advanced** view shows it above the
+prompt, under **Reference images**, with more tools:
 
 - **Change** sets how much of the picture may change, from a little to
   almost everything.
@@ -263,7 +265,7 @@ cloud video model.
 
 A guide picture gives a new picture its layout without its look: the
 outlines of a drawing, the pose of a person, or the depth of a scene. In the
-**Advanced** view, choose **Add a guide picture** (or **Use the last
+**Advanced** view, open **More** and choose **Add a guide picture** (or **Use the last
 reference**), then under **What to follow** choose **Outlines**, **Pose** or
 **Depth**, and how closely to **Follow** it.
 
@@ -322,7 +324,7 @@ A LoRA is a small file that teaches a model a style or a subject. On the
   5. **How it is learning** shows sample pictures along the way. If one
      already looks right, stop there and keep that step.
 
-To use a LoRA, choose it under **Styles (LoRA)** in the **Advanced** view,
+To use a LoRA, choose it under **More > Styles (LoRA)** in the **Advanced** view,
 with a model of its family. Its trigger word is added to your prompt for
 you.
 
@@ -344,7 +346,7 @@ trigger word.
 
 Then use them by name:
 
-- in the **Advanced** view, under **Character and style**;
+- in the **Advanced** view, under **More > Character and style**;
 - in the chat: "Rex on the beach, in my watercolor style". The assistant
   asks when a name could mean more than one;
 - in the terminal: `hatchlight generate "Rex asleep" --character Rex

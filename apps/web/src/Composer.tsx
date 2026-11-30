@@ -13,9 +13,11 @@ import {
 } from "@hatchlight/core/types";
 import { useMutation } from "@tanstack/react-query";
 import {
+	ArrowUp,
+	ChevronDown,
+	ImagePlus,
 	Loader2,
 	Plus,
-	SlidersHorizontal,
 	Sparkles,
 	Square,
 	X,
@@ -101,26 +103,24 @@ interface Props {
 	/** The chosen picture: a column on wide screens, a sheet on narrow ones. */
 	inspector: {
 		content: ReactNode;
-		/** False while no picture is chosen: narrow screens hide its button. */
+		/** False while no picture is chosen: there is no column, nor button. */
 		chosen: boolean;
-		/** A small copy of the chosen picture, for the button that opens it. */
-		thumb?: string;
-		open: boolean;
-		onOpenChange(open: boolean): void;
+		/** Leaves the picture: the column goes with it. */
+		onClose(): void;
 	};
 	/** Shown above the prompt: the session's results. */
 	children?: ReactNode;
 }
 
 const STORAGE_KEY = "hatchlight.models";
-/** From this width the settings sit beside the turns. */
-const WIDE = "(min-width: 1024px)";
+/** From this width the settings open above the prompt, not in a sheet. */
+const WIDE = "(min-width: 1024px) and (min-height: 560px)";
 /**
  * From this width the chosen picture has a column of its own too; below it
  * the picture opens in a sheet, so the turns keep room to breathe. Matches
  * the `roomy` breakpoint in index.css.
  */
-export const ROOMY = "(min-width: 1440px)";
+export const ROOMY = "(min-width: 1200px)";
 /** The ratio item that leaves the shape to each model. */
 const DEFAULT_RATIO = "default";
 /** The length item that leaves each model at its shortest. */
@@ -183,6 +183,9 @@ function useMedia(media: string): boolean {
 	);
 }
 
+/** A part of the settings, opened by its button in the prompt. */
+type Panel = "models" | "format" | "more";
+
 const LABEL = "font-mono text-[11px] tracking-[0.14em] text-dim uppercase";
 
 export function Composer(props: Props) {
@@ -190,6 +193,7 @@ export function Composer(props: Props) {
 	const { t, explain, number, language } = useI18n();
 	const ids = {
 		prompt: useId(),
+		panel: useId(),
 		ratio: useId(),
 		count: useId(),
 		strength: useId(),
@@ -200,8 +204,9 @@ export function Composer(props: Props) {
 	};
 	const wide = useMedia(WIDE);
 	const roomy = useMedia(ROOMY);
-	// On narrow screens the settings open in a sheet.
-	const [setting, setSetting] = useState(false);
+	// The settings open one part at a time, above the prompt; on narrow
+	// screens, in a sheet.
+	const [panel, setPanel] = useState<Panel | null>(null);
 	const [prompt, setPrompt] = useState("");
 	const [chosen, setChosen] = useState<string[]>(savedModels);
 	// A public demo has one model: chosen from the start, and nothing else
@@ -458,6 +463,8 @@ export function Composer(props: Props) {
 			// Written for a prompt that is no longer there: using it would
 			// overwrite what was typed since.
 			if (!controller.signal.aborted && promptRef.current.trim() === idea) {
+				// Not under what was open: it is what was asked for.
+				setPanel(null);
 				setSuggestion(better);
 			}
 		} catch (problem) {
@@ -506,6 +513,7 @@ export function Composer(props: Props) {
 			() => setPrompt((current) => (current.trim() === sent ? "" : current)),
 			() => {},
 		);
+		setPanel(null);
 		// Whatever was offered was for the prompt just sent.
 		stopImproving();
 		setSuggestion(null);
@@ -513,7 +521,9 @@ export function Composer(props: Props) {
 	};
 
 	// A window of its own replaces the settings sheet, so the two never stack.
-	const leaveSheet = () => setSetting(false);
+	const leaveSheet = () => {
+		if (!wide) setPanel(null);
+	};
 
 	// Chosen models that have a key but are ruled out by the reference images.
 	const overReferenceLimit =
@@ -545,175 +555,126 @@ export function Composer(props: Props) {
 			? (blockedByGuide ?? t("composer.tooManyReferences"))
 			: null);
 	const total = selected.length * each;
-	// The settings in a few words, for the button that opens them on phones.
-	const summary = [
-		selected.length === 0
-			? t("composer.summaryNone")
-			: t("composer.summaryModels", { count: selected.length }),
-		ratio,
-		maxCount > 1 && t("composer.summaryEach", { count: each }),
-	]
-		.filter(Boolean)
-		.join(" · ");
 	const hasLoras =
 		known.data?.some((lora) => loraBases.includes(lora.base)) ?? false;
 
-	const settings = (
-		<div className="flex flex-col gap-[22px]">
-			{models.some((m) => m.media === "video") && (
-				<Tabs value={media} onValueChange={(value) => setMedia(value as Media)}>
-					<TabsList aria-label={t("composer.output")} className="w-full">
-						<TabsTrigger value="image">{t("composer.images")}</TabsTrigger>
-						<TabsTrigger value="video">{t("composer.video")}</TabsTrigger>
-					</TabsList>
-				</Tabs>
-			)}
-			<fieldset
-				data-tour="composer-models"
-				className="flex min-w-0 flex-col gap-1.5"
+	// What was attached stays in sight: it changes what is made.
+	const attached = references.length > 0 && (
+		<div className="flex flex-col gap-2.5">
+			<span className={LABEL}>
+				{followsPeople
+					? t("composer.characters")
+					: t("composer.referenceImages")}
+			</span>
+			<ul
+				className="flex flex-wrap gap-2"
+				aria-label={
+					followsPeople
+						? t("composer.characters")
+						: t("composer.referenceImages")
+				}
 			>
-				<legend className={cn(LABEL, "mb-2.5")}>{t("composer.models")}</legend>
-				{offered
-					.filter((m) => ready.has(m.providerId) || chosen.includes(m.id))
-					.map((model) => {
-						const reason = blocked(model);
-						const on = chosen.includes(model.id) && !reason;
-						return (
-							<Toggle
-								key={model.id}
-								variant="outline"
-								pressed={on}
-								disabled={reason !== null}
-								title={reason ?? model.id}
-								onPressedChange={(pressed) =>
-									setChosen(
-										pressed
-											? [...chosen, model.id]
-											: chosen.filter((id) => id !== model.id),
-									)
-								}
-								className="h-auto min-h-11 w-full justify-start gap-2.5 rounded-xl border-line bg-panel px-3 py-2 text-left font-normal hover:bg-panel-2 aria-pressed:border-orange aria-pressed:bg-panel"
+				{references.map((id) => (
+					<li key={id} className="relative">
+						{demo ? (
+							<img
+								src={assetUrl(id)}
+								alt={t("common.reference")}
+								className="block size-14 rounded-[10px] object-cover"
+							/>
+						) : (
+							<button
+								type="button"
+								onClick={() => {
+									leaveSheet();
+									setAdjusting(id);
+								}}
+								aria-label={t("composer.adjust")}
+								title={t("composer.adjust")}
+								className="block rounded-[10px] outline-none focus-visible:ring-3 focus-visible:ring-ring/60"
 							>
-								<i
-									aria-hidden="true"
-									className={cn(
-										"size-2 shrink-0 rounded-full",
-										ready.has(model.providerId) ? "bg-good" : "bg-dim",
-									)}
+								<img
+									src={assetUrl(id)}
+									alt={t("common.reference")}
+									className="size-14 rounded-[10px] object-cover transition-opacity hover:opacity-80"
 								/>
-								<span className="min-w-0 flex-1 truncate">{model.name}</span>
-								{/* A model from another app's folder says which app. */}
-								<span className="shrink-0 font-mono text-[11px] text-dim">
-									{model.linked ? linkedTag(t, model.linked) : model.providerId}
-								</span>
-							</Toggle>
-						);
-					})}
-				<Button
-					variant="outline"
-					hidden={demo}
-					onClick={() => {
-						leaveSheet();
-						setPicking(true);
-					}}
-					className="min-h-11 justify-start gap-2 rounded-xl border-dashed text-dim hover:text-ink dark:bg-transparent"
-				>
-					<Plus />
-					{t("composer.chooseModel")}
-				</Button>
-			</fieldset>
-
-			{ratios.length > 0 && (
-				<div className="flex flex-col gap-2.5">
-					<span id={ids.ratio} className={LABEL}>
-						{t("composer.ratio")}
-					</span>
-					<ToggleGroup
-						aria-labelledby={ids.ratio}
-						value={[ratio || DEFAULT_RATIO]}
-						onValueChange={(values) => {
-							const [value = DEFAULT_RATIO] = values;
-							setAspectRatio(value === DEFAULT_RATIO ? "" : value);
-						}}
-						className="grid w-full grid-cols-4 gap-1.5"
-					>
-						{[DEFAULT_RATIO, ...ratios].map((value) => (
-							<ToggleGroupItem
-								key={value}
-								value={value}
-								variant="outline"
-								className="h-[52px] min-w-0 rounded-[10px] border-line bg-panel px-1 font-mono text-xs leading-tight whitespace-normal text-soft aria-pressed:border-ink aria-pressed:bg-panel-2 aria-pressed:text-ink"
-							>
-								{value === DEFAULT_RATIO ? t("composer.ratioDefault") : value}
-							</ToggleGroupItem>
-						))}
-					</ToggleGroup>
-				</div>
-			)}
-
-			{maxCount > 1 && (
-				<div className="flex flex-col gap-3">
-					<div className="flex items-baseline justify-between">
-						<span id={ids.count} className={LABEL}>
-							{media === "video"
-								? t("composer.videoCount")
-								: t("composer.imageCount")}
-						</span>
-						<span className="font-mono text-[13px]">{number(each)}</span>
-					</div>
-					<Slider
-						aria-labelledby={ids.count}
-						min={1}
-						max={maxCount}
-						step={1}
-						value={[each]}
-						onValueChange={(value) =>
-							setCount(typeof value === "number" ? value : (value[0] ?? 1))
-						}
-						locale={language}
-						className="py-2"
-					/>
-				</div>
-			)}
-
-			{durations.length > 0 && (
-				<div className="flex flex-col gap-2.5">
-					<span id={ids.length} className={LABEL}>
-						{t("composer.length")}
-					</span>
-					<Select
-						value={length == null ? SHORTEST : String(length)}
-						onValueChange={(value) =>
-							setSeconds(value && value !== SHORTEST ? Number(value) : null)
-						}
-						items={[
-							{ value: SHORTEST, label: t("composer.lengthShortest") },
-							...durations.map((d) => ({
-								value: String(d),
-								label: t("format.seconds", { seconds: d }),
-							})),
-						]}
-					>
-						<SelectTrigger
-							aria-labelledby={ids.length}
-							className="h-10 w-full rounded-xl bg-panel data-[size=default]:h-10"
+							</button>
+						)}
+						{id === only && marked && (
+							// The marked area, as it was painted.
+							<img
+								src={marked.marks}
+								alt=""
+								className="pointer-events-none absolute inset-0 size-14 rounded-[10px] object-cover opacity-55"
+							/>
+						)}
+						<button
+							type="button"
+							aria-label={t("composer.removeReference")}
+							onClick={() => setReferences(references.filter((r) => r !== id))}
+							className="absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full border border-line-strong bg-panel-2 text-soft outline-none after:absolute after:-inset-2 hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/60"
 						>
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							<SelectItem value={SHORTEST}>
-								{t("composer.lengthShortest")}
-							</SelectItem>
-							{durations.map((d) => (
-								<SelectItem key={d} value={String(d)}>
-									{t("format.seconds", { seconds: d })}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
+							<X className="size-3.5" />
+						</button>
+					</li>
+				))}
+				<li hidden={demo}>
+					<button
+						type="button"
+						onClick={() => fileInput.current?.click()}
+						disabled={upload.isPending}
+						aria-label={
+							upload.isPending
+								? t("composer.uploading")
+								: t("composer.addReference")
+						}
+						title={t("composer.addReference")}
+						className="grid size-14 place-items-center rounded-[10px] border border-dashed border-line-strong text-dim outline-none transition-colors hover:border-dim hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/60 disabled:opacity-60"
+					>
+						{upload.isPending ? (
+							<Loader2 className="size-[18px] animate-spin" />
+						) : (
+							<Plus className="size-[18px]" />
+						)}
+					</button>
+				</li>
+			</ul>
+			{only != null && canMask && !demo && (
+				<div className="flex flex-wrap gap-1.5">
+					<Button
+						variant="outline"
+						onClick={() => {
+							leaveSheet();
+							setPainting(true);
+						}}
+					>
+						{maskId ? t("composer.editArea") : t("composer.markArea")}
+					</Button>
+					<Button
+						variant="outline"
+						onClick={() => {
+							leaveSheet();
+							setExtending(true);
+						}}
+					>
+						{t("composer.extend")}
+					</Button>
+					{maskId && (
+						<Button
+							variant="ghost"
+							onClick={() => setMask(null)}
+							className="text-dim"
+						>
+							{t("composer.removeMask")}
+						</Button>
+					)}
 				</div>
 			)}
-
+			{followsPeople && references.length > 0 && (
+				<p className="text-xs leading-relaxed text-dim">
+					{t("composer.charactersHint")}
+				</p>
+			)}
 			{redrawing && strength != null && (
 				<div className="flex flex-col gap-3">
 					<div className="flex items-baseline justify-between">
@@ -746,454 +707,562 @@ export function Composer(props: Props) {
 					/>
 				</div>
 			)}
-
-			<div
-				className="flex flex-col gap-2.5"
-				// In a demo they come only from the gallery: none, nothing to show.
-				hidden={demo && references.length === 0}
-			>
-				<span className={LABEL}>
-					{followsPeople
-						? t("composer.characters")
-						: t("composer.referenceImages")}
-				</span>
-				<ul
-					className="flex flex-wrap gap-2"
-					aria-label={
-						followsPeople
-							? t("composer.characters")
-							: t("composer.referenceImages")
-					}
-				>
-					{references.map((id) => (
-						<li key={id} className="relative">
-							{demo ? (
-								<img
-									src={assetUrl(id)}
-									alt={t("common.reference")}
-									className="block size-14 rounded-[10px] object-cover"
-								/>
-							) : (
-								<button
-									type="button"
-									onClick={() => {
-										leaveSheet();
-										setAdjusting(id);
-									}}
-									aria-label={t("composer.adjust")}
-									title={t("composer.adjust")}
-									className="block rounded-[10px] outline-none focus-visible:ring-3 focus-visible:ring-ring/60"
-								>
-									<img
-										src={assetUrl(id)}
-										alt={t("common.reference")}
-										className="size-14 rounded-[10px] object-cover transition-opacity hover:opacity-80"
-									/>
-								</button>
-							)}
-							{id === only && marked && (
-								// The marked area, as it was painted.
-								<img
-									src={marked.marks}
-									alt=""
-									className="pointer-events-none absolute inset-0 size-14 rounded-[10px] object-cover opacity-55"
-								/>
-							)}
-							<button
-								type="button"
-								aria-label={t("composer.removeReference")}
-								onClick={() =>
-									setReferences(references.filter((r) => r !== id))
-								}
-								className="absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full border border-line-strong bg-panel-2 text-soft outline-none after:absolute after:-inset-2 hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/60"
-							>
-								<X className="size-3.5" />
-							</button>
-						</li>
-					))}
-					<li hidden={demo}>
-						<button
-							type="button"
-							onClick={() => fileInput.current?.click()}
-							disabled={upload.isPending}
-							aria-label={
-								upload.isPending
-									? t("composer.uploading")
-									: t("composer.addReference")
-							}
-							title={t("composer.addReference")}
-							className="grid size-14 place-items-center rounded-[10px] border border-dashed border-line-strong text-dim outline-none transition-colors hover:border-dim hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/60 disabled:opacity-60"
-						>
-							{upload.isPending ? (
-								<Loader2 className="size-[18px] animate-spin" />
-							) : (
-								<Plus className="size-[18px]" />
-							)}
-						</button>
-					</li>
-				</ul>
-				{only != null && canMask && !demo && (
-					<div className="flex flex-wrap gap-1.5">
-						<Button
-							variant="outline"
-							onClick={() => {
-								leaveSheet();
-								setPainting(true);
-							}}
-						>
-							{maskId ? t("composer.editArea") : t("composer.markArea")}
-						</Button>
-						<Button
-							variant="outline"
-							onClick={() => {
-								leaveSheet();
-								setExtending(true);
-							}}
-						>
-							{t("composer.extend")}
-						</Button>
-						{maskId && (
-							<Button
-								variant="ghost"
-								onClick={() => setMask(null)}
-								className="text-dim"
-							>
-								{t("composer.removeMask")}
-							</Button>
-						)}
-					</div>
-				)}
-				{followsPeople && references.length > 0 && (
-					<p className="text-xs leading-relaxed text-dim">
-						{t("composer.charactersHint")}
-					</p>
-				)}
-				<input
-					ref={fileInput}
-					type="file"
-					accept="image/png,image/jpeg,image/webp"
-					hidden
-					onChange={(event) => {
-						const file = event.target.files?.[0];
-						if (file) upload.mutate(file);
-						event.target.value = "";
-					}}
-				/>
-			</div>
-
-			{canGuide && (
-				<div className="flex flex-col gap-2.5">
-					<span className={LABEL}>{t("composer.guide")}</span>
-					<div className="flex flex-wrap items-start gap-2">
-						{guide ? (
-							<div className="relative">
-								<img
-									src={guidePreview ?? assetUrl(guide)}
-									alt={
-										guidePreview
-											? t("composer.guidePreview")
-											: t("composer.guide")
-									}
-									className="block size-20 rounded-[10px] bg-black object-contain"
-								/>
-								<button
-									type="button"
-									aria-label={t("composer.removeGuide")}
-									onClick={() => setGuide(null)}
-									className="absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full border border-line-strong bg-panel-2 text-soft outline-none after:absolute after:-inset-2 hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/60"
-								>
-									<X className="size-3.5" />
-								</button>
-							</div>
-						) : (
-							<button
-								type="button"
-								hidden={demo}
-								onClick={() => guideInput.current?.click()}
-								disabled={guideUpload.isPending}
-								aria-label={
-									guideUpload.isPending
-										? t("composer.uploading")
-										: t("composer.addGuide")
-								}
-								title={t("composer.addGuide")}
-								className="grid size-20 place-items-center rounded-[10px] border border-dashed border-line-strong text-dim outline-none transition-colors hover:border-dim hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/60 disabled:opacity-60"
-							>
-								{guideUpload.isPending ? (
-									<Loader2 className="size-[18px] animate-spin" />
-								) : (
-									<Plus className="size-[18px]" />
-								)}
-							</button>
-						)}
-						{references.length > 0 && (
-							<Button
-								variant="outline"
-								onClick={() => {
-									// The picture last chosen, e.g. from the gallery.
-									const last = references.at(-1);
-									if (last == null) return;
-									setGuide(last);
-									setReferences(references.filter((id) => id !== last));
-								}}
-							>
-								{t("composer.guideFromReference")}
-							</Button>
-						)}
-					</div>
-					{guidePreview && (
-						<p className="text-xs leading-relaxed text-dim">
-							{t("composer.guidePreviewHint")}
-						</p>
-					)}
-					<span id={ids.guideKind} className="sr-only">
-						{t("composer.guideKind")}
-					</span>
-					<ToggleGroup
-						aria-labelledby={ids.guideKind}
-						value={[guideKind]}
-						onValueChange={(values) => {
-							const [value] = values;
-							if (value) setGuideKind(value as GuideKind);
-						}}
-						className="grid w-full grid-cols-3 gap-1.5"
-					>
-						{GUIDE_KINDS.map((kind) => (
-							<ToggleGroupItem
-								key={kind}
-								value={kind}
-								variant="outline"
-								className="h-10 min-w-0 rounded-[10px] border-line bg-panel px-1 text-xs text-soft aria-pressed:border-ink aria-pressed:bg-panel-2 aria-pressed:text-ink"
-							>
-								{kind === "outlines"
-									? t("composer.guideOutlines")
-									: kind === "pose"
-										? t("composer.guidePose")
-										: t("composer.guideDepth")}
-							</ToggleGroupItem>
-						))}
-					</ToggleGroup>
-					<label
-						htmlFor={ids.guideMap}
-						className="flex items-center justify-between gap-3 text-sm"
-					>
-						{t("composer.guideMap")}
-						<Switch
-							id={ids.guideMap}
-							checked={guideMap}
-							onCheckedChange={setGuideMap}
-						/>
-					</label>
-					{guideKind !== "outlines" && !guideMap && (
-						<p className="text-xs leading-relaxed text-dim">
-							{t("composer.guideMapHint")}
-						</p>
-					)}
-					<div className="flex items-baseline justify-between">
-						<span id={ids.guideStrength} className={LABEL}>
-							{t("composer.guideStrength")}
-						</span>
-						<span className="font-mono text-[13px]">
-							{number(guideStrength, { style: "percent" })}
-						</span>
-					</div>
-					<Slider
-						aria-labelledby={ids.guideStrength}
-						min={0.1}
-						max={1}
-						step={0.05}
-						value={[guideStrength]}
-						onValueChange={(value) =>
-							setGuideMoved(
-								typeof value === "number" ? value : (value[0] ?? guideStrength),
-							)
-						}
-						format={{ style: "percent" }}
-						locale={language}
-						getAriaValueText={(_, value) =>
-							t("composer.guideStrengthValue", {
-								amount: number(value, { style: "percent" }),
-							})
-						}
-						className="py-2"
-					/>
-					<input
-						ref={guideInput}
-						type="file"
-						accept="image/png,image/jpeg,image/webp"
-						hidden
-						onChange={(event) => {
-							const file = event.target.files?.[0];
-							if (file) guideUpload.mutate(file);
-							event.target.value = "";
-						}}
-					/>
-				</div>
-			)}
-
-			{entries.length > 0 && (
-				<div className="flex flex-col gap-2.5">
-					<span className={LABEL}>{t("composer.library")}</span>
-					{(["character", "style"] as const).map((kind) => {
-						const on = kind === "character" ? character : style;
-						const offeredEntries = entries.filter((e) => e.kind === kind);
-						if (on) {
-							return (
-								<div
-									key={kind}
-									className="flex items-center gap-2 rounded-xl border border-line bg-panel py-1 pr-1 pl-1.5 text-sm"
-								>
-									{on.pictureIds[0] ? (
-										<img
-											src={assetUrl(on.pictureIds[0])}
-											alt=""
-											className="size-8 shrink-0 rounded-lg object-cover"
-										/>
-									) : null}
-									<span className="min-w-0 flex-1 truncate" title={on.name}>
-										{kind === "character"
-											? t("composer.characterApplied", { name: on.name })
-											: t("composer.styleApplied", { name: on.name })}
-									</span>
-									<Button
-										variant="ghost"
-										size="icon"
-										onClick={() =>
-											setApplied((current) => ({ ...current, [kind]: null }))
-										}
-										aria-label={t("composer.libraryRemove", { name: on.name })}
-									>
-										<X aria-hidden="true" />
-									</Button>
-								</div>
-							);
-						}
-						if (offeredEntries.length === 0) return null;
-						const label =
-							kind === "character"
-								? t("composer.chooseCharacter")
-								: t("composer.chooseStyle");
-						return (
-							<Select
-								key={kind}
-								value={null}
-								onValueChange={(next: string | null) => {
-									const entry = offeredEntries.find((e) => e.id === next);
-									if (entry) apply(entry);
-								}}
-							>
-								<SelectTrigger
-									aria-label={label}
-									className="h-10 w-full rounded-xl bg-panel data-[size=default]:h-10"
-								>
-									<SelectValue placeholder={label} />
-								</SelectTrigger>
-								<SelectContent alignItemWithTrigger={false}>
-									{offeredEntries.map((entry) => (
-										<SelectItem key={entry.id} value={entry.id}>
-											{entry.name}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						);
-					})}
-				</div>
-			)}
-
-			{hasLoras && (
-				<div data-tour="composer-styles" className="flex flex-col gap-2.5">
-					<span className={LABEL}>{t("composer.styles")}</span>
-					<LoraPicker bases={loraBases} value={loras} onChange={setLoras} />
-				</div>
-			)}
 		</div>
 	);
+	const panels = {
+		models: (
+			<>
+				{models.some((m) => m.media === "video") && (
+					<Tabs
+						value={media}
+						onValueChange={(value) => setMedia(value as Media)}
+					>
+						<TabsList aria-label={t("composer.output")} className="w-full">
+							<TabsTrigger value="image">{t("composer.images")}</TabsTrigger>
+							<TabsTrigger value="video">{t("composer.video")}</TabsTrigger>
+						</TabsList>
+					</Tabs>
+				)}
+				<fieldset className="flex min-w-0 flex-col gap-1.5">
+					<legend className={cn(LABEL, "mb-2.5")}>
+						{t("composer.models")}
+					</legend>
+					{offered
+						.filter((m) => ready.has(m.providerId) || chosen.includes(m.id))
+						.map((model) => {
+							const reason = blocked(model);
+							const on = chosen.includes(model.id) && !reason;
+							return (
+								<Toggle
+									key={model.id}
+									variant="outline"
+									pressed={on}
+									disabled={reason !== null}
+									title={reason ?? model.id}
+									onPressedChange={(pressed) =>
+										setChosen(
+											pressed
+												? [...chosen, model.id]
+												: chosen.filter((id) => id !== model.id),
+										)
+									}
+									className="h-auto min-h-11 w-full justify-start gap-2.5 rounded-xl border-line bg-panel px-3 py-2 text-left font-normal hover:bg-panel-2 aria-pressed:border-orange aria-pressed:bg-panel"
+								>
+									<i
+										aria-hidden="true"
+										className={cn(
+											"size-2 shrink-0 rounded-full",
+											ready.has(model.providerId) ? "bg-good" : "bg-dim",
+										)}
+									/>
+									<span className="min-w-0 flex-1 truncate">{model.name}</span>
+									{/* A model from another app's folder says which app. */}
+									<span className="shrink-0 font-mono text-[11px] text-dim">
+										{model.linked
+											? linkedTag(t, model.linked)
+											: model.providerId}
+									</span>
+								</Toggle>
+							);
+						})}
+					<Button
+						variant="outline"
+						hidden={demo}
+						onClick={() => {
+							leaveSheet();
+							setPicking(true);
+						}}
+						className="min-h-11 justify-start gap-2 rounded-xl border-dashed text-dim hover:text-ink dark:bg-transparent"
+					>
+						<Plus />
+						{t("composer.chooseModel")}
+					</Button>
+				</fieldset>
+			</>
+		),
+		format: (
+			<>
+				{ratios.length > 0 && (
+					<div className="flex flex-col gap-2.5">
+						<span id={ids.ratio} className={LABEL}>
+							{t("composer.ratio")}
+						</span>
+						<ToggleGroup
+							aria-labelledby={ids.ratio}
+							value={[ratio || DEFAULT_RATIO]}
+							onValueChange={(values) => {
+								const [value = DEFAULT_RATIO] = values;
+								setAspectRatio(value === DEFAULT_RATIO ? "" : value);
+							}}
+							className="grid w-full grid-cols-4 gap-1.5"
+						>
+							{[DEFAULT_RATIO, ...ratios].map((value) => (
+								<ToggleGroupItem
+									key={value}
+									value={value}
+									variant="outline"
+									className="h-[52px] min-w-0 rounded-[10px] border-line bg-panel px-1 font-mono text-xs leading-tight wrap-anywhere whitespace-normal text-soft aria-pressed:border-ink aria-pressed:bg-panel-2 aria-pressed:text-ink"
+								>
+									{value === DEFAULT_RATIO ? t("composer.ratioDefault") : value}
+								</ToggleGroupItem>
+							))}
+						</ToggleGroup>
+					</div>
+				)}
 
-	return (
-		<>
-			{wide && (
-				<aside
-					aria-label={t("composer.parameters")}
-					className="min-h-0 overflow-y-auto border-r border-[#1a1a1e] px-5 py-6"
-				>
-					{settings}
-				</aside>
-			)}
-			<section
-				aria-label={t("composer.promptAndResults")}
-				className="flex min-h-0 min-w-0 flex-col"
-			>
-				<div className="min-h-0 flex-1 overflow-y-auto">{props.children}</div>
-				<div className="flex shrink-0 flex-col gap-2.5 px-3 pt-2.5 pb-3 max-lg:border-t max-lg:border-[#1a1a1e] max-lg:bg-[#0c0c0f] lg:px-7 lg:pt-2 lg:pb-6">
-					{(!wide || (!roomy && inspector.chosen)) && (
-						<div className="flex gap-2 overflow-x-auto">
-							{!wide && (
-								<Button
-									variant="outline"
-									onClick={() => setSetting(true)}
-									data-tour="composer-settings"
-									className="min-h-10 shrink-0 gap-2 rounded-full border-[#2c2c32] bg-panel px-3.5 dark:bg-panel"
+				{maxCount > 1 && (
+					<div className="flex flex-col gap-3">
+						<div className="flex items-baseline justify-between">
+							<span id={ids.count} className={LABEL}>
+								{media === "video"
+									? t("composer.videoCount")
+									: t("composer.imageCount")}
+							</span>
+							<span className="font-mono text-[13px]">{number(each)}</span>
+						</div>
+						<Slider
+							aria-labelledby={ids.count}
+							min={1}
+							max={maxCount}
+							step={1}
+							value={[each]}
+							onValueChange={(value) =>
+								setCount(typeof value === "number" ? value : (value[0] ?? 1))
+							}
+							locale={language}
+							className="py-2"
+						/>
+					</div>
+				)}
+
+				{durations.length > 0 && (
+					<div className="flex flex-col gap-2.5">
+						<span id={ids.length} className={LABEL}>
+							{t("composer.length")}
+						</span>
+						<Select
+							value={length == null ? SHORTEST : String(length)}
+							onValueChange={(value) =>
+								setSeconds(value && value !== SHORTEST ? Number(value) : null)
+							}
+							items={[
+								{ value: SHORTEST, label: t("composer.lengthShortest") },
+								...durations.map((d) => ({
+									value: String(d),
+									label: t("format.seconds", { seconds: d }),
+								})),
+							]}
+						>
+							<SelectTrigger
+								aria-labelledby={ids.length}
+								className="h-10 w-full rounded-xl bg-panel data-[size=default]:h-10"
+							>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value={SHORTEST}>
+									{t("composer.lengthShortest")}
+								</SelectItem>
+								{durations.map((d) => (
+									<SelectItem key={d} value={String(d)}>
+										{t("format.seconds", { seconds: d })}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
+				)}
+			</>
+		),
+		more: (
+			<>
+				{!demo && (
+					<div>
+						<Button
+							variant="outline"
+							onClick={() => fileInput.current?.click()}
+							disabled={upload.isPending}
+						>
+							<ImagePlus />
+							{upload.isPending
+								? t("composer.uploading")
+								: t("composer.addReference")}
+						</Button>
+					</div>
+				)}
+
+				{canGuide && (
+					<div className="flex flex-col gap-2.5">
+						<span className={LABEL}>{t("composer.guide")}</span>
+						<div className="flex flex-wrap items-start gap-2">
+							{guide ? (
+								<div className="relative">
+									<img
+										src={guidePreview ?? assetUrl(guide)}
+										alt={
+											guidePreview
+												? t("composer.guidePreview")
+												: t("composer.guide")
+										}
+										className="block size-20 rounded-[10px] bg-black object-contain"
+									/>
+									<button
+										type="button"
+										aria-label={t("composer.removeGuide")}
+										onClick={() => setGuide(null)}
+										className="absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full border border-line-strong bg-panel-2 text-soft outline-none after:absolute after:-inset-2 hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/60"
+									>
+										<X className="size-3.5" />
+									</button>
+								</div>
+							) : (
+								<button
+									type="button"
+									hidden={demo}
+									onClick={() => guideInput.current?.click()}
+									disabled={guideUpload.isPending}
+									aria-label={
+										guideUpload.isPending
+											? t("composer.uploading")
+											: t("composer.addGuide")
+									}
+									title={t("composer.addGuide")}
+									className="grid size-20 place-items-center rounded-[10px] border border-dashed border-line-strong text-dim outline-none transition-colors hover:border-dim hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/60 disabled:opacity-60"
 								>
-									<SlidersHorizontal />
-									{summary}
-								</Button>
-							)}
-							{!roomy && inspector.chosen && (
-								<Button
-									variant="outline"
-									onClick={() => inspector.onOpenChange(true)}
-									className="min-h-10 shrink-0 gap-2 rounded-full border-[#2c2c32] bg-panel px-3.5 dark:bg-panel"
-								>
-									{inspector.thumb && (
-										<img
-											src={inspector.thumb}
-											alt=""
-											className="size-5 rounded-md object-cover"
-										/>
+									{guideUpload.isPending ? (
+										<Loader2 className="size-[18px] animate-spin" />
+									) : (
+										<Plus className="size-[18px]" />
 									)}
-									{t("inspector.chip")}
+								</button>
+							)}
+							{references.length > 0 && (
+								<Button
+									variant="outline"
+									onClick={() => {
+										// The picture last chosen, e.g. from the gallery.
+										const last = references.at(-1);
+										if (last == null) return;
+										setGuide(last);
+										setReferences(references.filter((id) => id !== last));
+									}}
+								>
+									{t("composer.guideFromReference")}
 								</Button>
 							)}
 						</div>
-					)}
-					{suggestion != null && (
-						<section
-							aria-label={t("composer.suggestion")}
-							className="rise-in rounded-2xl border border-line bg-panel p-4"
+						{guidePreview && (
+							<p className="text-xs leading-relaxed text-dim">
+								{t("composer.guidePreviewHint")}
+							</p>
+						)}
+						<span id={ids.guideKind} className="sr-only">
+							{t("composer.guideKind")}
+						</span>
+						<ToggleGroup
+							aria-labelledby={ids.guideKind}
+							value={[guideKind]}
+							onValueChange={(values) => {
+								const [value] = values;
+								if (value) setGuideKind(value as GuideKind);
+							}}
+							className="grid w-full grid-cols-3 gap-1.5"
 						>
-							<h3 className={LABEL}>{t("composer.suggestion")}</h3>
-							<p className="mt-1.5 leading-relaxed">{suggestion}</p>
-							<div className="mt-3 flex flex-wrap gap-1.5">
-								<Button
-									onClick={() => {
-										setPrompt(suggestion);
-										setSuggestion(null);
+							{GUIDE_KINDS.map((kind) => (
+								<ToggleGroupItem
+									key={kind}
+									value={kind}
+									variant="outline"
+									className="h-10 min-w-0 rounded-[10px] border-line bg-panel px-1 text-xs text-soft aria-pressed:border-ink aria-pressed:bg-panel-2 aria-pressed:text-ink"
+								>
+									{kind === "outlines"
+										? t("composer.guideOutlines")
+										: kind === "pose"
+											? t("composer.guidePose")
+											: t("composer.guideDepth")}
+								</ToggleGroupItem>
+							))}
+						</ToggleGroup>
+						<label
+							htmlFor={ids.guideMap}
+							className="flex items-center justify-between gap-3 text-sm"
+						>
+							{t("composer.guideMap")}
+							<Switch
+								id={ids.guideMap}
+								checked={guideMap}
+								onCheckedChange={setGuideMap}
+							/>
+						</label>
+						{guideKind !== "outlines" && !guideMap && (
+							<p className="text-xs leading-relaxed text-dim">
+								{t("composer.guideMapHint")}
+							</p>
+						)}
+						<div className="flex items-baseline justify-between">
+							<span id={ids.guideStrength} className={LABEL}>
+								{t("composer.guideStrength")}
+							</span>
+							<span className="font-mono text-[13px]">
+								{number(guideStrength, { style: "percent" })}
+							</span>
+						</div>
+						<Slider
+							aria-labelledby={ids.guideStrength}
+							min={0.1}
+							max={1}
+							step={0.05}
+							value={[guideStrength]}
+							onValueChange={(value) =>
+								setGuideMoved(
+									typeof value === "number"
+										? value
+										: (value[0] ?? guideStrength),
+								)
+							}
+							format={{ style: "percent" }}
+							locale={language}
+							getAriaValueText={(_, value) =>
+								t("composer.guideStrengthValue", {
+									amount: number(value, { style: "percent" }),
+								})
+							}
+							className="py-2"
+						/>
+					</div>
+				)}
+
+				{entries.length > 0 && (
+					<div className="flex flex-col gap-2.5">
+						<span className={LABEL}>{t("composer.library")}</span>
+						{(["character", "style"] as const).map((kind) => {
+							const on = kind === "character" ? character : style;
+							const offeredEntries = entries.filter((e) => e.kind === kind);
+							if (on) {
+								return (
+									<div
+										key={kind}
+										className="flex items-center gap-2 rounded-xl border border-line bg-panel py-1 pr-1 pl-1.5 text-sm"
+									>
+										{on.pictureIds[0] ? (
+											<img
+												src={assetUrl(on.pictureIds[0])}
+												alt=""
+												className="size-8 shrink-0 rounded-lg object-cover"
+											/>
+										) : null}
+										<span className="min-w-0 flex-1 truncate" title={on.name}>
+											{kind === "character"
+												? t("composer.characterApplied", { name: on.name })
+												: t("composer.styleApplied", { name: on.name })}
+										</span>
+										<Button
+											variant="ghost"
+											size="icon"
+											onClick={() =>
+												setApplied((current) => ({ ...current, [kind]: null }))
+											}
+											aria-label={t("composer.libraryRemove", {
+												name: on.name,
+											})}
+										>
+											<X aria-hidden="true" />
+										</Button>
+									</div>
+								);
+							}
+							if (offeredEntries.length === 0) return null;
+							const label =
+								kind === "character"
+									? t("composer.chooseCharacter")
+									: t("composer.chooseStyle");
+							return (
+								<Select
+									key={kind}
+									value={null}
+									onValueChange={(next: string | null) => {
+										const entry = offeredEntries.find((e) => e.id === next);
+										if (entry) apply(entry);
 									}}
 								>
-									{t("composer.suggestionUse")}
-								</Button>
-								<Button
-									variant="outline"
-									onClick={improve}
-									disabled={improving != null}
-								>
-									{t("composer.suggestionAnother")}
-								</Button>
-								<Button
-									variant="ghost"
-									onClick={() => setSuggestion(null)}
-									className="text-dim"
-								>
-									{t("composer.suggestionDiscard")}
-								</Button>
-							</div>
-						</section>
-					)}
-					<p role="alert" className="text-sm text-danger empty:hidden">
+									<SelectTrigger
+										aria-label={label}
+										className="h-10 w-full rounded-xl bg-panel data-[size=default]:h-10"
+									>
+										<SelectValue placeholder={label} />
+									</SelectTrigger>
+									<SelectContent alignItemWithTrigger={false}>
+										{offeredEntries.map((entry) => (
+											<SelectItem key={entry.id} value={entry.id}>
+												{entry.name}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							);
+						})}
+					</div>
+				)}
+
+				{hasLoras && (
+					<div className="flex flex-col gap-2.5">
+						<span className={LABEL}>{t("composer.styles")}</span>
+						<LoraPicker bases={loraBases} value={loras} onChange={setLoras} />
+					</div>
+				)}
+			</>
+		),
+	};
+	// What is set in the rest of the settings, for the button that opens them.
+	const set = [
+		character?.name,
+		style?.name,
+		guiding && t("composer.guide"),
+		sentLoras.length > 0 && t("composer.styles"),
+	].filter(Boolean);
+	const chips: { id: Panel; text: string; tour?: string }[] = [
+		{
+			id: "models",
+			text:
+				selected.length === 0
+					? t("composer.summaryNone")
+					: selected.length === 1
+						? (selected[0]?.name ?? "")
+						: t("composer.summaryModels", { count: selected.length }),
+			tour: "composer-models",
+		},
+		...(ratios.length > 0 || maxCount > 1 || durations.length > 0
+			? [
+					{
+						id: "format" as const,
+						text:
+							[
+								ratio,
+								each > 1 && t("composer.summaryEach", { count: each }),
+								length != null && t("format.seconds", { seconds: length }),
+							]
+								.filter(Boolean)
+								.join(" · ") || t("composer.format"),
+					},
+				]
+			: []),
+		...(!demo || canGuide || entries.length > 0 || hasLoras
+			? [
+					{
+						id: "more" as const,
+						text: set.join(", ") || t("composer.more"),
+						tour: hasLoras ? "composer-styles" : "composer-settings",
+					},
+				]
+			: []),
+	];
+	const names: Record<Panel, string> = {
+		models: t("composer.models"),
+		format: t("composer.format"),
+		more: t("composer.more"),
+	};
+	const opened = chips.some((chip) => chip.id === panel) ? panel : null;
+	// Closed for good when its button goes, as when the models change.
+	if (panel && !opened) setPanel(null);
+	// A panel above the prompt does not turn into a sheet, nor back.
+	const [wasWide, setWasWide] = useState(wide);
+	if (wasWide !== wide) {
+		setWasWide(wide);
+		setPanel(null);
+	}
+	// A sheet keeps what it shows until it has gone.
+	const [last, setLast] = useState<Panel>("models");
+	if (opened && last !== opened) setLast(opened);
+	const body = (
+		<div className="flex flex-col gap-[22px]">{panels[opened ?? last]}</div>
+	);
+	// What is new in the region above the prompt is at its top.
+	const region = useRef<HTMLDivElement>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: they are what brings something new
+	useEffect(() => {
+		if (region.current) region.current.scrollTop = 0;
+	}, [opened, suggestion]);
+	// The panel comes before its button: the keyboard goes to it.
+	const panelRef = useRef<HTMLElement>(null);
+	useEffect(() => {
+		if (opened && wide) panelRef.current?.focus();
+	}, [opened, wide]);
+
+	return (
+		<>
+			<section
+				aria-label={t("composer.promptAndResults")}
+				className="flex min-h-0 min-w-0 flex-col"
+				// From anywhere here, the prompt and the buttons included.
+				onKeyDown={(event) => {
+					if (event.key !== "Escape" || event.defaultPrevented) return;
+					if (!wide || !opened || event.nativeEvent.isComposing) return;
+					setPanel(null);
+					document.getElementById(`${ids.panel}-${opened}`)?.focus();
+				}}
+			>
+				<div className="min-h-0 flex-1 overflow-y-auto">{props.children}</div>
+				<div className="mx-auto flex max-h-[88%] w-full max-w-[820px] shrink-0 flex-col gap-2.5 px-3 pt-2.5 pb-3 max-lg:border-t max-lg:border-[#1a1a1e] max-lg:bg-[#0c0c0f] lg:px-7 lg:pt-2 lg:pb-6">
+					{/* Whatever does not fit scrolls: the prompt is always whole. */}
+					<div
+						ref={region}
+						className="-m-1 flex min-h-0 flex-col gap-2.5 overflow-y-auto p-1 empty:hidden"
+					>
+						{wide && opened && (
+							<section
+								ref={panelRef}
+								id={ids.panel}
+								tabIndex={-1}
+								aria-label={names[opened]}
+								className="shrink-0 rounded-2xl border border-line bg-panel p-4 outline-none"
+							>
+								{body}
+							</section>
+						)}
+						{suggestion != null && (
+							<section
+								aria-label={t("composer.suggestion")}
+								className="rise-in shrink-0 rounded-2xl border border-line bg-panel p-4"
+							>
+								<h3 className={LABEL}>{t("composer.suggestion")}</h3>
+								<p className="mt-1.5 leading-relaxed">{suggestion}</p>
+								<div className="mt-3 flex flex-wrap gap-1.5">
+									<Button
+										onClick={() => {
+											setPrompt(suggestion);
+											setSuggestion(null);
+										}}
+									>
+										{t("composer.suggestionUse")}
+									</Button>
+									<Button
+										variant="outline"
+										onClick={improve}
+										disabled={improving != null}
+									>
+										{t("composer.suggestionAnother")}
+									</Button>
+									<Button
+										variant="ghost"
+										onClick={() => setSuggestion(null)}
+										className="text-dim"
+									>
+										{t("composer.suggestionDiscard")}
+									</Button>
+								</div>
+							</section>
+						)}
+						{attached}
+					</div>
+					{/* Out of what scrolls: a refusal is never missed. */}
+					<p
+						role="alert"
+						className="max-h-[20dvh] shrink-0 overflow-y-auto text-sm text-danger empty:hidden"
+					>
 						{error}
 					</p>
 					<PromptInput
+						maxHeight="min(240px, 25dvh)"
 						value={prompt}
 						onValueChange={(value) => {
 							setPrompt(value);
@@ -1201,7 +1270,7 @@ export function Composer(props: Props) {
 						}}
 						onSubmit={submit}
 						data-tour="composer-prompt"
-						className="flex flex-col gap-1.5 rounded-[20px] bg-panel pl-4 lg:pl-[18px]"
+						className="flex flex-col gap-1.5 shrink-0 rounded-[20px] bg-panel pl-4 lg:pl-[18px]"
 					>
 						<label htmlFor={ids.prompt} className="sr-only">
 							{t("composer.prompt")}
@@ -1218,38 +1287,64 @@ export function Composer(props: Props) {
 										: t("composer.placeholder.image")
 							}
 						/>
-						<PromptInputActions className="justify-between gap-2">
-							{demo ? (
-								<span />
-							) : improving ? (
-								<Button
-									variant="ghost"
-									onClick={(event) => {
-										event.stopPropagation();
-										stopImproving();
-									}}
-									className="-ml-2 gap-2 text-dim"
-								>
-									<Square className="size-3 fill-current" />
-									<span className="animate-pulse">
-										{t("composer.improving")}
-									</span>
-									<span className="sr-only">{t("composer.improveStop")}</span>
-								</Button>
-							) : (
-								<Button
-									variant="ghost"
-									onClick={(event) => {
-										event.stopPropagation();
-										void improve();
-									}}
-									disabled={prompt.trim() === ""}
-									className="-ml-2 gap-2 text-dim"
-								>
-									<Sparkles />
-									{t("composer.improve")}
-								</Button>
-							)}
+						<PromptInputActions className="items-end justify-between gap-2">
+							<div className="-ml-2 flex min-w-0 flex-1 flex-wrap items-center gap-0.5">
+								{chips.map((chip) => (
+									<Button
+										key={chip.id}
+										id={`${ids.panel}-${chip.id}`}
+										variant="ghost"
+										aria-label={
+											chip.text === names[chip.id]
+												? undefined
+												: `${names[chip.id]}: ${chip.text}`
+										}
+										aria-haspopup={wide ? undefined : "dialog"}
+										aria-expanded={opened === chip.id}
+										aria-controls={
+											wide && opened === chip.id ? ids.panel : undefined
+										}
+										data-tour={chip.tour}
+										onClick={(event) => {
+											event.stopPropagation();
+											setPanel(opened === chip.id ? null : chip.id);
+										}}
+										className="max-w-56 max-md:min-h-10 gap-1.5 px-2.5 text-[13px] font-normal text-soft aria-expanded:bg-panel-2 aria-expanded:text-ink"
+									>
+										<span className="truncate">{chip.text}</span>
+										<ChevronDown aria-hidden="true" className="text-dim" />
+									</Button>
+								))}
+								{demo ? null : improving ? (
+									<Button
+										variant="ghost"
+										onClick={(event) => {
+											event.stopPropagation();
+											stopImproving();
+										}}
+										className="gap-2 px-2.5 text-[13px] font-normal text-dim"
+									>
+										<Square className="size-3 fill-current" />
+										<span className="animate-pulse">
+											{t("composer.improving")}
+										</span>
+										<span className="sr-only">{t("composer.improveStop")}</span>
+									</Button>
+								) : (
+									<Button
+										variant="ghost"
+										onClick={(event) => {
+											event.stopPropagation();
+											void improve();
+										}}
+										disabled={prompt.trim() === ""}
+										className="gap-2 px-2.5 text-[13px] font-normal text-dim"
+									>
+										<Sparkles />
+										{t("composer.improve")}
+									</Button>
+								)}
+							</div>
 							<Button
 								variant="aurora"
 								onClick={(event) => {
@@ -1258,42 +1353,75 @@ export function Composer(props: Props) {
 								}}
 								disabled={!canSend}
 								data-tour="composer-generate"
-								className="min-h-11 px-5 text-[15px]"
+								aria-label={
+									total > 0
+										? t("composer.make", { count: total })
+										: t("composer.generate")
+								}
+								title={
+									total > 0
+										? t("composer.make", { count: total })
+										: t("composer.generate")
+								}
+								className="min-h-11 min-w-11 px-3 text-[15px]"
 							>
-								{total > 0
-									? t("composer.make", { count: total })
-									: t("composer.generate")}
+								{/* More than one says how many: it may cost. */}
+								{total > 1 && <span>{number(total)}</span>}
+								<ArrowUp aria-hidden="true" />
 							</Button>
 						</PromptInputActions>
 					</PromptInput>
 				</div>
 			</section>
-			{roomy && (
+			{roomy && inspector.chosen && (
 				<aside
 					aria-label={t("inspector.label")}
-					className="min-h-0 overflow-y-auto border-l border-[#1a1a1e] bg-[#0c0c0f] px-5 py-6"
+					className="flex min-h-0 flex-col gap-3 overflow-y-auto border-l border-[#1a1a1e] px-5 py-4"
 				>
+					<div className="flex items-center justify-between gap-2">
+						<h2 className="text-sm font-medium text-soft">
+							{t("inspector.label")}
+						</h2>
+						<Button
+							variant="ghost"
+							size="icon"
+							aria-label={t("common.close")}
+							onClick={inspector.onClose}
+						>
+							<X aria-hidden="true" />
+						</Button>
+					</div>
 					{inspector.content}
 				</aside>
 			)}
 			{!wide && (
-				<Sheet open={setting} onOpenChange={setSetting}>
+				<Sheet
+					open={opened != null}
+					onOpenChange={(open) => {
+						if (!open) setPanel(null);
+					}}
+				>
 					<SheetContent
 						side="bottom"
 						className="max-h-[85dvh] gap-0 rounded-t-3xl border-line bg-rail"
 					>
 						<SheetHeader className="px-5 pt-5 pb-3">
 							<SheetTitle className="font-display text-xl font-bold">
-								{t("composer.parameters")}
+								{names[opened ?? last]}
 							</SheetTitle>
 						</SheetHeader>
-						<div className="min-h-0 overflow-y-auto px-5 pb-8">{settings}</div>
+						<div className="min-h-0 overflow-y-auto px-5 pb-8">{body}</div>
 					</SheetContent>
 				</Sheet>
 			)}
 			{!roomy && (
-				<Sheet open={inspector.open} onOpenChange={inspector.onOpenChange}>
-					{/* Slides in from the side next to the settings column, else from below. */}
+				<Sheet
+					open={inspector.chosen}
+					onOpenChange={(open) => {
+						if (!open) inspector.onClose();
+					}}
+				>
+					{/* From the side where there is room, else from below. */}
 					<SheetContent
 						side={wide ? "right" : "bottom"}
 						className={
@@ -1313,6 +1441,33 @@ export function Composer(props: Props) {
 					</SheetContent>
 				</Sheet>
 			)}
+			{/* Outside the panels: a file may be chosen after one closes. */}
+			<input
+				ref={fileInput}
+				type="file"
+				accept="image/png,image/jpeg,image/webp"
+				hidden
+				onChange={(event) => {
+					const file = event.target.files?.[0];
+					if (file) {
+						upload.mutate(file);
+						// It shows above the prompt, which a sheet covers.
+						leaveSheet();
+					}
+					event.target.value = "";
+				}}
+			/>
+			<input
+				ref={guideInput}
+				type="file"
+				accept="image/png,image/jpeg,image/webp"
+				hidden
+				onChange={(event) => {
+					const file = event.target.files?.[0];
+					if (file) guideUpload.mutate(file);
+					event.target.value = "";
+				}}
+			/>
 			{adjusting != null && (
 				<Adjust
 					src={assetUrl(adjusting)}
