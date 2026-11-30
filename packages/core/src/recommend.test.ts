@@ -66,6 +66,30 @@ describe("bestLocal", () => {
 		).toBeUndefined();
 	});
 
+	test("recommends no image model that needs a picture to start from", () => {
+		const edit = local("edit", "gpu", {
+			tasks: ["image-edit"],
+			ready: true,
+			state: "installed",
+		});
+		expect(bestLocal([edit])).toBeUndefined();
+		expect(bestLocal([edit, local("sdxl-base", "offload")])?.id).toBe(
+			"sdxl-base",
+		);
+		const both = local("both", "gpu", {
+			tasks: ["text-to-image", "image-edit"],
+		});
+		expect(bestLocal([both])?.id).toBe("both");
+	});
+
+	test("recommends a video model that starts from a picture", () => {
+		const video = local("wan", "gpu", {
+			media: "video",
+			tasks: ["image-to-video"],
+		});
+		expect(bestLocal([video], "video")?.id).toBe("wan");
+	});
+
 	test("keeps to the media asked for", () => {
 		const video = local("wan", "gpu", { media: "video" });
 		expect(bestLocal([video], "image")).toBeUndefined();
