@@ -56,16 +56,28 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
       - name: Start
-        # The image starts, says its setup code and answers its health check.
+        # The image starts, says its setup code and passes its own health
+        # check, asked every two seconds here. It starts in a folder with a
+        # bunfig.toml that would stop the program and the health check, and a
+        # .env that would stop the program, if they read them.
         run: |
+          folder="$RUNNER_TEMP/folder"
+          mkdir -p "$folder"
+          echo 'preload = ["./preload.ts"]' > "$folder/bunfig.toml"
+          echo 'throw new Error("bunfig.toml was read")' > "$folder/preload.ts"
+          echo 'HATCHLIGHT_TRUSTED_PROXIES=env-was-read' > "$folder/.env"
           docker run -d --name hatchlight \
             -e HATCHLIGHT_PUBLIC_URL=http://localhost:4096 \
+            -v "$folder:/folder:ro" -w /folder --health-interval 2s \
             -p 127.0.0.1:4096:4096 hatchlight:check
-          for _ in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:4096/api/health; then break; fi
+          for _ in $(seq 1 45); do
+            health=$(docker inspect -f '{{.State.Health.Status}}' hatchlight)
+            if [ "$health" != starting ]; then break; fi
             sleep 2
           done
           docker logs hatchlight
+          docker inspect -f '{{json .State.Health}}' hatchlight
+          test "$health" = healthy
           docker logs hatchlight 2>&1 | grep -q "Set up this server"
           curl -fsS http://127.0.0.1:4096/api/health
           docker stop hatchlight

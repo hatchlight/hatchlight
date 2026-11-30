@@ -18,13 +18,16 @@ RUN bun scripts/docker-engines.ts /opt/hatchlight/engines
 
 # The server compiled into one program, as the desktop app's sidecar is,
 # with the web app and the database migrations beside it. The baseline
-# target runs on processors without AVX2, which some NAS boxes have.
+# target runs on processors without AVX2, which some NAS boxes have. The
+# folder it is started from may be someone else's: no bunfig.toml or .env is
+# read there, since either can make it run code.
 FROM ${BUN_IMAGE} AS build
 WORKDIR /src
 COPY . .
 RUN bun install --frozen-lockfile \
 	&& bun run --filter '@hatchlight/web' build \
 	&& bun build --compile --minify --target=bun-linux-x64-baseline \
+		--no-compile-autoload-bunfig --no-compile-autoload-dotenv \
 		packages/cli/src/index.ts --outfile /opt/hatchlight/bin/hatchlight \
 	&& mkdir -p /opt/hatchlight/resources \
 	&& cp -r apps/web/dist /opt/hatchlight/resources/web \
@@ -76,8 +79,10 @@ VOLUME ["/data", "/models", "/trainer"]
 EXPOSE 4096
 
 # The program itself makes the request (BUN_BE_BUN runs it as Bun): no curl.
+# Bun reads bunfig.toml and .env where it starts, so it starts in /, which
+# only root writes to, whatever the container's working directory is.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-	CMD ["env", "BUN_BE_BUN=1", "/opt/hatchlight/bin/hatchlight", "-e", "fetch('http://127.0.0.1:4096/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+	CMD ["env", "-C", "/", "BUN_BE_BUN=1", "/opt/hatchlight/bin/hatchlight", "-e", "fetch('http://127.0.0.1:4096/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 
 # Hatchlight stops its jobs and closes the database on SIGTERM.
 STOPSIGNAL SIGTERM
