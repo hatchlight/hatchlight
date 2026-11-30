@@ -632,7 +632,7 @@ async function connectAgents(s: Setup, connect?: string[]): Promise<void> {
 						? desktop.problem
 						: !desktop.connected
 							? "this Hatchlight is too old to be asked to add only: update it, or connect it in the app"
-							: "it has a server named hatchlight that starts something else: change it in the app, in Settings > Use with AI agents";
+							: "it has a server named hatchlight that starts something else: change it in the app, in Settings > AI agents";
 				s.note(connect ? "failed" : "skipped", name, detail, connect != null);
 				return;
 			}

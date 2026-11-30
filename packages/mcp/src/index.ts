@@ -103,7 +103,7 @@ export async function checkRemote(client: HatchlightClient): Promise<void> {
 	} catch (error) {
 		if (error instanceof ServerError && error.status === 401) {
 			throw new Error(
-				`${client.baseUrl} refused the token: it may be mistyped, revoked or expired. Make a new one in Settings > Use with AI agents.`,
+				`${client.baseUrl} refused the token: it may be mistyped, revoked or expired. Make a new one in Settings > AI agents.`,
 			);
 		}
 		if (error instanceof ServerError && error.code === "tokenScope") {

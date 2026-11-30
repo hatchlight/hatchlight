@@ -22,7 +22,7 @@ each app (such as "Image API: OpenAI"), so you can see, keep or redo it.
 
 ## The addresses
 
-**Settings > Use with other apps** in Hatchlight shows both, with buttons to
+**Settings > Other apps** in Hatchlight shows both, with buttons to
 copy them. Started from the command line, Hatchlight listens on port 4096:
 
 | For apps that speak | Address                    |
@@ -75,7 +75,7 @@ guidance, such as Stable Diffusion XL and 1.5. Guidance-distilled ones, such
 as SDXL Turbo, FLUX schnell and Z-Image Turbo, read none, so it is left out.
 
 The sampler, steps and CFG scale it sends are ignored unless you turn on
-**Let apps set steps and CFG** in **Settings > Use with other apps**: each
+**Let apps set steps and CFG** in **Settings > Other apps**: each
 model runs with its own settings, the ones it was made for (or, for a model
 you added, the ones set in **Models**). Turned on, they are used within what
 each model takes: see
@@ -142,7 +142,7 @@ kind of prompt, or for any; or else the local model you picked most in
 comparisons; or else the best free model installed for the job. One that does
 not fit the job, such as a mask, is passed over, and so is one that cannot use
 the character named in a tag, unless it was chosen through the options or no
-other can. **Settings > Use with other apps** shows the model chosen through
+other can. **Settings > Other apps** shows the model chosen through
 the options, if any, and sets it back to the automatic choice.
 
 The default is always free. A paid model is used only when the request names
@@ -175,7 +175,7 @@ without it. Other tags are left in the prompt as they are.
 ## Paid models
 
 Other apps use only free models until you turn on **Also let them use
-paid models** in **Settings > Use with other apps**. Then a paid model is used
+paid models** in **Settings > Other apps**. Then a paid model is used
 when a request names it, and costs what it costs in the app. On a server,
 your own key pays if you have one, else the server's, and the monthly limit
 set for each person and the token's own spending limit apply too.
@@ -184,7 +184,7 @@ set for each person and the token's own spending limit apply too.
 
 When Hatchlight runs [as a server](self-hosting.md), every call needs an API
 token, sent as `Authorization: Bearer <token>`: the same tokens agents use,
-made in **Settings > Use with AI agents**. In apps, paste the token where they
+made in **Settings > AI agents**. In apps, paste the token where they
 ask for an API key. A token needs:
 
 - **read** to list models and options;
@@ -228,8 +228,7 @@ AUTOMATIC1111's API:
   and LCM checkpoints you add yourself run with a CFG of 2, so they do read
   it.
 - `steps`, `cfg_scale` and `sampler_name` are the model's own, unless you
-  turn on **Let apps set steps and CFG** in **Settings > Use with other
-  apps**. Then steps go up to twice the model's own (at least 8), and CFG up
+  turn on **Let apps set steps and CFG** in **Settings > Other apps**. Then steps go up to twice the model's own (at least 8), and CFG up
   to twice its own; a guidance-distilled model keeps its CFG of 1 and its
   sampler. Samplers the engine has are used, by their AUTOMATIC1111 names:
   Euler a, Euler, Heun, DPM2, DPM++ 2S a, DPM++ 2M and LCM. A schedule in

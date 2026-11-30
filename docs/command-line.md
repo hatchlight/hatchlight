@@ -22,7 +22,7 @@ these ways:
   [npm package](https://www.npmjs.com/package/hatchlight).
 
 The desktop app does not put a `hatchlight` command on your system. To
-connect an agent to the desktop app, use **Settings > Use with AI agents** in
+connect an agent to the desktop app, use **Settings > AI agents** in
 the app: see [below](#use-it-from-an-ai-agent).
 
 Every command has `--help`, and `hatchlight --help` lists them all.
@@ -219,7 +219,7 @@ search and save from your gallery, use your saved characters and styles
 (`list_library`), check that a character stays the same
 (`check_consistency`), and read which models you prefer (`model_ranking`).
 
-**With the desktop app:** **Settings > Use with AI agents** connects Claude
+**With the desktop app:** **Settings > AI agents** connects Claude
 Desktop, Claude Code, Cursor and Codex (restart them afterwards). Cursor's and
 Claude Desktop's settings files are edited, with a copy from before the first
 change kept beside them as `….before-hatchlight`. Claude Code and Codex are

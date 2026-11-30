@@ -1168,12 +1168,13 @@ function Terms({
 	// Admins make members only.
 	const roles: UserRole[] = owner ? ["member", "admin", "owner"] : ["member"];
 	return (
-		<div className="flex flex-col gap-x-6 gap-y-3 sm:flex-row sm:flex-wrap sm:items-center">
-			{owner ? (
-				<div className="flex items-center gap-3">
-					<Label htmlFor={`${id}-role`} className="font-normal text-dim">
-						{t("users.role")}
-					</Label>
+		<div>
+			{/* Admins make members only: nothing to choose. */}
+			<Setting
+				label={t("users.role")}
+				htmlFor={owner ? `${id}-role` : undefined}
+			>
+				{owner ? (
 					<Select
 						items={roles.map((role) => ({
 							value: role,
@@ -1198,37 +1199,33 @@ function Terms({
 							))}
 						</SelectContent>
 					</Select>
-				</div>
-			) : (
-				// Admins make members only: nothing to choose.
-				<span className="text-sm text-dim">{roleText(t, terms.role)}</span>
-			)}
+				) : (
+					<span className="text-sm text-dim">{roleText(t, terms.role)}</span>
+				)}
+			</Setting>
 			{terms.role === "member" && (
 				<>
-					<Label className="min-h-10 gap-3 font-normal">
+					<Setting label={t("users.canUsePaid")} htmlFor={`${id}-paid`}>
 						<Switch
+							id={`${id}-paid`}
 							checked={terms.canUsePaid}
 							onCheckedChange={(checked) =>
 								setTerms({ ...terms, canUsePaid: checked })
 							}
 						/>
-						{t("users.canUsePaid")}
-					</Label>
-					<Label className="min-h-10 gap-3 font-normal">
+					</Setting>
+					<Setting label={t("users.canTrain")} htmlFor={`${id}-train`}>
 						<Switch
+							id={`${id}-train`}
 							checked={terms.canTrain}
 							onCheckedChange={(checked) =>
 								setTerms({ ...terms, canTrain: checked })
 							}
 						/>
-						{t("users.canTrain")}
-					</Label>
+					</Setting>
 				</>
 			)}
-			<div className="flex items-center gap-3">
-				<Label htmlFor={`${id}-limit`} className="font-normal text-dim">
-					{t("users.limit")}
-				</Label>
+			<Setting label={t("users.limit")} htmlFor={`${id}-limit`}>
 				<LimitInput
 					id={`${id}-limit`}
 					value={terms.monthlyLimitUsd}
@@ -1237,7 +1234,7 @@ function Terms({
 						setTerms({ ...terms, monthlyLimitUsd })
 					}
 				/>
-			</div>
+			</Setting>
 		</div>
 	);
 }

@@ -81,7 +81,7 @@ After that, Hatchlight offers a short **tour** that points at the parts of the
 app one at a time. It has three chapters: **The basics**, **Styles, LoRA and
 training** and **Cloud keys and server mode**. Open any of them again from
 **Tutorial** at the bottom of the sidebar, or start over from
-**Settings → Tutorial**. Use **←** and **→** to move between steps and **Esc**
+**Settings → General → Tutorial**. Use **←** and **→** to move between steps and **Esc**
 to leave.
 
 Models on your computer are free, and nothing you make leaves it. Cloud
@@ -140,7 +140,7 @@ fal and Replicate each give access to many picture and video models with one
 key. OpenAI, Google and OpenRouter keys also run the assistant (see
 [Chat](#chat-and-advanced)). Paste the key when Hatchlight asks for it
 (**Paste your API key**, then **Save and continue**), or in **Settings >
-Providers**. The key stays on your computer and is sent only to its service.
+Keys**. The key stays on your computer and is sent only to its service.
 
 Each result shows what it cost, and the assistant asks before it uses a paid
 model.
@@ -165,7 +165,7 @@ worked in two ways, switched at the top:
 Both show the same session, so you can switch at any time.
 
 You can write in your own language. Some models (SDXL, FLUX.1, Chroma) read
-prompts well only in English. **Settings > Prompt translation** puts your
+prompts well only in English. **Settings > Helpers** puts your
 prompt into English for them, and you see what was sent: choose **Translate
 with**, and install the translator if it asks. **Improve prompt** turns a
 short idea into a detailed prompt. Both run on your computer on Windows (and
@@ -187,7 +187,7 @@ comparisons is marked and ranks lower until there are more, so one lucky win
 does not top the list.
 
 To choose without knowing which model made what, turn on **Settings >
-Comparisons > Hide model names until I pick**: the results show as Model A,
+General > Hide model names until I pick**: the results show as Model A,
 Model B…, in an order of their own, until you pick. It cannot hide
 everything: a local model's picture forms on screen as it is made, and the
 models run in the order you chose them.

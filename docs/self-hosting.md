@@ -122,7 +122,7 @@ sign-in.
 AI agents that speak the [Model Context Protocol](https://modelcontextprotocol.io),
 such as Claude Code and Claude Desktop, can make pictures and videos on the
 server as a person, with an **API token** that person makes in **Settings >
-Use with AI agents**. An agent can list the models, generate and compare,
+AI agents**. An agent can list the models, generate and compare,
 redraw and upscale, search the person's gallery, use their saved characters
 and styles, check that a character stays the same, and read which models
 they prefer. It cannot install models, manage people or change the

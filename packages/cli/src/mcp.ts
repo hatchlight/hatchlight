@@ -12,7 +12,7 @@ It uses the Hatchlight already running on the data directory, or starts one
 that stops with it. Agents cannot install models; the user does, in the app.
 
 With --url, it uses a Hatchlight server elsewhere instead, as the person an
-API token belongs to (Settings > Use with AI agents). The token's own scopes
+API token belongs to (Settings > AI agents). The token's own scopes
 and spending limit apply; --allow-paid and --spend-limit add to them here.
 
 Options:
