@@ -178,6 +178,11 @@ try {
 				await context.addInitScript((code) => {
 					localStorage.setItem("hatchlight.language", code);
 					localStorage.setItem("hatchlight.welcomed", "1");
+					// Two models: the composer then offers a format.
+					localStorage.setItem(
+						"hatchlight.models",
+						'["fake/alpha","fake/beta"]',
+					);
 				}, language);
 				// The longest badges, whatever the computer running this.
 				await context.route("**/api/local-models", async (route) => {
