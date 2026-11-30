@@ -106,6 +106,8 @@ export const TINY: LocalModelSpec = {
 export interface TerminalOptions {
 	/** The server was started for the command. */
 	startedServer?: boolean;
+	/** The server has accounts. */
+	accounts?: boolean;
 	/** What the assistant says, in place of a language model. */
 	assistantModel?: ChatModel;
 	/** What compares characters, in place of a model that sees. */
@@ -205,6 +207,7 @@ export async function terminal(options: TerminalOptions = {}) {
 			url,
 			dataDir: join(dir, "data"),
 			startedServer: options.startedServer ?? false,
+			accounts: options.accounts,
 			pollMs: 5,
 			...(options.stopMs && { stopMs: options.stopMs }),
 			...(options.lookMs && { lookMs: options.lookMs }),

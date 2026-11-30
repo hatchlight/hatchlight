@@ -51,6 +51,7 @@ ${COMMON_HELP}`,
 			model: { type: "string", short: "m" },
 			kind: { type: "string" },
 		},
+		remote: true,
 		async run(values, [action, ...rest], { api, io }) {
 			const kindOf = (value: unknown): LibraryKind | undefined => {
 				if (value == null) return undefined;

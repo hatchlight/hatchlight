@@ -37,6 +37,62 @@ export class ServerError extends Error {
 	}
 }
 
+/** The most an answer that says only a few things may take. */
+const SHORT_BYTES = 64 * 1024;
+
+/** An answer's text, or none when it is too long or takes too long. */
+export async function shortText(
+	response: Response,
+	timeoutMs = 10_000,
+): Promise<string> {
+	const reader = response.body?.getReader();
+	if (!reader) return "";
+	const parts: Uint8Array[] = [];
+	let size = 0;
+	let late = false;
+	const timer = setTimeout(() => {
+		late = true;
+		void reader.cancel().catch(() => {});
+	}, timeoutMs);
+	try {
+		for (;;) {
+			const { value, done } = await reader.read();
+			if (late) return "";
+			if (done) return new TextDecoder().decode(Buffer.concat(parts));
+			size += value.byteLength;
+			if (size > SHORT_BYTES) {
+				void reader.cancel().catch(() => {});
+				return "";
+			}
+			parts.push(value);
+		}
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/**
+ * A text without what a terminal acts on or hides: control, direction and
+ * zero-width characters. Tabs stay; line ends do not.
+ */
+export const plain = (text: string) =>
+	text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, (c) => (c === "\t" ? c : " "));
+
+/** What a response that is not a success says went wrong. */
+async function refusal(response: Response): Promise<ServerError> {
+	let body: { error?: string; code?: string } | null = null;
+	try {
+		body = JSON.parse(await shortText(response));
+	} catch {
+		// It says nothing that can be read: its status does.
+	}
+	return new ServerError(
+		body?.error ?? `Hatchlight answered ${response.status}`,
+		response.status,
+		body?.code ?? null,
+	);
+}
+
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 /** Talks to a running Hatchlight server, over its HTTP API. */
@@ -49,17 +105,7 @@ export class HatchlightClient implements Reel {
 
 	protected async request<T>(path: string, init?: RequestInit): Promise<T> {
 		const response = await this.fetch(`${this.baseUrl}${path}`, init);
-		if (!response.ok) {
-			const body = (await response.json().catch(() => null)) as {
-				error?: string;
-				code?: string;
-			} | null;
-			throw new ServerError(
-				body?.error ?? `Hatchlight answered ${response.status}`,
-				response.status,
-				body?.code ?? null,
-			);
-		}
+		if (!response.ok) throw await refusal(response);
 		// Some answers carry nothing, such as 202 Accepted and 204 No Content.
 		const text = await response.text();
 		return (text ? JSON.parse(text) : undefined) as T;
@@ -96,6 +142,7 @@ export class HatchlightClient implements Reel {
 			`${this.baseUrl}/api/assets/${encodeURIComponent(id)}`,
 		);
 		if (!response.ok) {
+			if (response.status !== 404) throw await refusal(response);
 			throw new ServerError(
 				`No picture or video with id ${id}`,
 				response.status,

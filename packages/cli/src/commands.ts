@@ -14,8 +14,11 @@ export {
 	type Context,
 	EXIT,
 	type Io,
+	lines,
 	parse,
+	REMOTE_HELP,
 	UsageError,
+	type Values,
 } from "./command";
 export { extension } from "./media";
 

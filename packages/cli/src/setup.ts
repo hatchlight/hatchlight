@@ -930,7 +930,10 @@ async function run(s: Setup, steps: Step[]): Promise<void> {
 	}
 	for (const step of steps) {
 		s.step = step;
-		if (!quit) io.err(`\n${TITLES[step]}`);
+		if (!quit) {
+			io.err("");
+			io.err(TITLES[step]);
+		}
 		for (const part of RUNS[step]) {
 			// One part that fails does not stop the next.
 			try {
@@ -980,6 +983,7 @@ ${COMMON_HELP}`,
 		},
 		interruptible: "once",
 		stopsOnSignals: true,
+		remote: "it sets up Hatchlight on this computer.",
 		onServer(mode, values, io) {
 			const why =
 				mode === "demo"

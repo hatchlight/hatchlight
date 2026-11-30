@@ -125,7 +125,8 @@ async function followTraining(
 			saved.add(step);
 			const path = join(
 				samples as string,
-				`step-${String(step).padStart(5, "0")}.png`,
+				// A number, whatever the server says: it becomes a file's name.
+				`step-${String(Number(step)).padStart(5, "0")}.png`,
 			);
 			// A sample that cannot be had does not stop the following.
 			try {
@@ -168,6 +169,10 @@ export const TRAIN_COMMANDS: Record<string, Command> = {
 ${COMMON_HELP}`,
 		options: {},
 		interruptible: "once",
+		remote: ([action]) =>
+			action == null || action === "stop" || action === "finish"
+				? null
+				: "the trainer is installed and removed by the owner, in a browser.",
 		async run(
 			values,
 			[action, ...extra],
@@ -279,6 +284,7 @@ ${COMMON_HELP}`,
 			consent: { type: "boolean", default: false },
 		},
 		interruptible: "once",
+		remote: true,
 		async run(values, positionals, context) {
 			const { api, io } = context;
 			const name = (values.name as string | undefined)?.trim();

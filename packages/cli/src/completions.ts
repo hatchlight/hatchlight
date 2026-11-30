@@ -1,5 +1,6 @@
 import type { ParseArgsOptionsConfig } from "node:util";
-import { COMMON, type Command, EXIT, UsageError } from "./command";
+import { REMOTE_OPTIONS } from "@hatchlight/mcp";
+import { COMMON, type Command, EXIT, lines, UsageError } from "./command";
 
 /**
  * Completion scripts for shells, made from the commands themselves, so a
@@ -33,7 +34,11 @@ function specs(commands: Record<string, Command>): Spec[] {
 		...Object.entries(commands).map(([name, command]) => ({
 			name,
 			summary: command.summary,
-			options: options({ ...COMMON, ...command.options }),
+			options: options({
+				...COMMON,
+				...(typeof command.remote !== "string" && REMOTE_OPTIONS),
+				...command.options,
+			}),
 		})),
 		...Object.entries(OTHERS).map(([name, summary]) => ({
 			name,
@@ -160,13 +165,14 @@ type. To have it in every terminal:
   -h, --help        Show this help`,
 		options: {},
 		offline: true,
+		remote: "it uses no server.",
 		async run(_, [shell, ...extra], { io }) {
 			const make = SHELLS[shell as keyof typeof SHELLS];
 			if (!make || extra.length > 0) {
 				throw new UsageError("Name a shell: bash, zsh or fish.");
 			}
 			// Written whole, without the trailing line out() adds.
-			io.out(make(specs(all())).trimEnd());
+			lines(io.out, make(specs(all())).trimEnd());
 			return EXIT.ok;
 		},
 	};

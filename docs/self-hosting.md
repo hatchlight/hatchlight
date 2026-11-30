@@ -190,7 +190,9 @@ An agent connects in one of two ways:
   `HATCHLIGHT_TOKEN=hl_… hatchlight mcp --url <address>` does the same from a
   terminal; in the environment, unlike with `--token`, the token stays out of
   other users' process lists. It refuses a plain `http://` address unless it is this
-  computer or `--insecure` is given. `--allow-paid` and `--spend-limit` add
+  computer or `--insecure` is given (the network, and the proxy when `HTTP_PROXY`
+  names one, can then read the token), and a folder whose
+  [`.env` file](command-line.md#use-a-server-with-accounts) could redirect the token. `--allow-paid` and `--spend-limit` add
   their own limits on that computer.
 
 Treat a token like a password: anyone who has it acts as its person, within
@@ -199,6 +201,10 @@ digits, `-` and `_`), so secret scanners can recognise them. To have GitHub
 look for them in a repository, add a
 [custom secret scanning pattern](https://docs.github.com/en/code-security/secret-scanning/using-advanced-secret-scanning-and-push-protection-features/custom-patterns/defining-custom-patterns-for-secret-scanning)
 with the regular expression `hl_[A-Za-z0-9_-]{43}`.
+
+The same tokens work for Hatchlight's own commands, such as
+`hatchlight generate`, from any computer or on the server itself: see
+[Use a server with accounts](command-line.md#use-a-server-with-accounts).
 
 The same tokens let other apps, such as Open WebUI and SillyTavern, make
 pictures through the OpenAI and AUTOMATIC1111 image APIs the server also

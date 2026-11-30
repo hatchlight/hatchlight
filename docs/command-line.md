@@ -8,6 +8,7 @@ AUTOMATIC1111's image API, see [Use it from other apps](other-apps.md).
 - [Getting the command](#getting-the-command)
 - [Make pictures from the terminal](#make-pictures-from-the-terminal)
 - [Set up from the terminal](#set-up-from-the-terminal)
+- [Use a server with accounts](#use-a-server-with-accounts)
 - [Use it from an AI agent](#use-it-from-an-ai-agent)
 
 ## Getting the command
@@ -208,6 +209,60 @@ your shell; its `--help` says where to put it.
 
 Keys can also come from the environment: `FAL_KEY`, `OPENAI_API_KEY`,
 `GEMINI_API_KEY`, `REPLICATE_API_TOKEN`, `OPENROUTER_API_KEY`.
+
+## Use a server with accounts
+
+On a Hatchlight [server](self-hosting.md), commands act as you, with an API
+token you make in its **Settings > AI agents**:
+
+```sh
+read -rs HATCHLIGHT_TOKEN && export HATCHLIGHT_TOKEN   # paste it: not shown
+export HATCHLIGHT_URL=https://hatchlight.example.com
+hatchlight generate "a lighthouse at dusk" -o out/
+```
+
+`--url` and `--token` do the same for one command, but other users of your
+computer can see a token given as an option. Both the address and the token
+are needed, also on the computer that runs the server. Each command says on
+standard error which server it uses, and starts and stops none. A server
+elsewhere and `--data-dir` do not go together, and `--url` does not take the
+environment's token when `HATCHLIGHT_URL` names another server.
+
+The token is sent only to a server that says it has accounts. Commands follow
+no redirect, so give the server's final address. Plain `http://` is refused,
+except to this computer or with `--insecure`: the network, and the proxy when
+`HTTP_PROXY` names one, can then read the token.
+
+A token is not used in a folder with a `.env` file (or `.env.local` and the
+like) that mentions Hatchlight's variables, a proxy, certificates or Bun's
+settings: such a file could send the token elsewhere. Run the command, or
+`hatchlight mcp`, from another folder.
+
+| Command                                                   | On a server                        | Token permission          |
+| --------------------------------------------------------- | ---------------------------------- | ------------------------- |
+| `models`, `status`, `gallery`, `ranking`, `get`           | yes                                | see                       |
+| `catalog`, `doctor`                                       | yes                                | see                       |
+| `keys`, `prefer`, `folders`                               | to list only                       | see                       |
+| `generate`, `upscale`, `check`, `cancel`, `retry`, `chat` | yes                                | see and make              |
+| `rank`                                                    | yes, without the offer to `prefer` | see and make              |
+| `library`                                                 | yes                                | see; to change it, make   |
+| `loras`                                                   | to list and add                    | see; to add, train LoRAs  |
+| `trainer`                                                 | how it stands, `stop` and `finish` | see; to end one, train    |
+| `train`                                                   | yes                                | see, make and train LoRAs |
+| `setup`, `install`, `uninstall`, `open`                   | no                                 |                           |
+| `completions`                                             | uses no server                     |                           |
+
+What a token cannot do is refused before anything is asked. With
+`HATCHLIGHT_URL` set, a command that cannot use that server is refused too,
+rather than done on this computer: unset it first. Only when a `.env` file of
+the folder mentions `HATCHLIGHT_URL`, and there is no token, is it left aside,
+which the command says. `users`, `backup` and `restore` always act on this
+computer's data directory.
+
+Paid models also need the token's _paid models_ permission, besides
+`--allow-paid`. `retry` needs `--allow-paid` on a server, where what is run
+again may be paid for again. `check` and the assistant may use a cloud key of
+yours or of the server's, as in the app. A public demo takes no commands.
 
 ## Use it from an AI agent
 

@@ -1,6 +1,13 @@
 import { parseArgs } from "node:util";
 import { defaultDataDir } from "@hatchlight/core";
-import { runMcp, runRemoteMcp } from "@hatchlight/mcp";
+import {
+	REMOTE_OPTIONS,
+	type RemoteGiven,
+	reasonOf,
+	remoteGiven,
+	runMcp,
+	runRemoteMcp,
+} from "@hatchlight/mcp";
 import { launcher, serverArgs } from "./launcher";
 
 const HELP = `hatchlight mcp — lets an AI agent make pictures and videos with Hatchlight
@@ -14,13 +21,16 @@ that stops with it. Agents cannot install models; the user does, in the app.
 With --url, it uses a Hatchlight server elsewhere instead, as the person an
 API token belongs to (Settings > AI agents). The token's own scopes
 and spending limit apply; --allow-paid and --spend-limit add to them here.
+A token is not used in a folder whose .env files mention Hatchlight's, proxy,
+certificate or Bun settings: run it from another folder.
 
 Options:
   --data-dir <p>        The data directory (default ${defaultDataDir()})
   --url <origin>        A Hatchlight server's address (or HATCHLIGHT_URL)
   --token <t>           Its API token (or HATCHLIGHT_TOKEN, which other
                         programs on this computer cannot read in a process list)
-  --insecure            Allow plain http to a server not on this computer
+  --insecure            Allow plain http to a server not on this computer: the
+                        network and any HTTP_PROXY can read the token
   --allow-paid          Also use paid cloud models, on the user's own keys
   --spend-limit <usd>   With --allow-paid: the most this connection may spend
   --resources <p>       For a packaged app: where its UI and migrations are
@@ -33,9 +43,7 @@ export async function mcp(args: string[]): Promise<void> {
 		args,
 		options: {
 			"data-dir": { type: "string" },
-			url: { type: "string" },
-			token: { type: "string" },
-			insecure: { type: "boolean", default: false },
+			...REMOTE_OPTIONS,
 			"allow-paid": { type: "boolean", default: false },
 			"spend-limit": { type: "string" },
 			resources: { type: "string" },
@@ -57,8 +65,14 @@ export async function mcp(args: string[]): Promise<void> {
 		console.error("--spend-limit only applies with --allow-paid");
 		process.exit(1);
 	}
-	const url = values.url ?? process.env.HATCHLIGHT_URL;
-	const token = values.token ?? process.env.HATCHLIGHT_TOKEN;
+	let given: RemoteGiven;
+	try {
+		given = remoteGiven(values, process.env);
+	} catch (error) {
+		console.error(reasonOf(error));
+		process.exit(1);
+	}
+	const { url, token } = given;
 	if (url || token) {
 		if (!url || !token) {
 			console.error(
@@ -75,7 +89,7 @@ export async function mcp(args: string[]): Promise<void> {
 				spendLimitUsd: limit,
 			});
 		} catch (error) {
-			console.error(error instanceof Error ? error.message : String(error));
+			console.error(reasonOf(error));
 			process.exit(1);
 		}
 		return;

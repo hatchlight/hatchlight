@@ -2,10 +2,21 @@ import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
 import { appEnv, defaultDataDir, readServerInfo } from "@hatchlight/core";
 import {
-	type Connection,
+	AccountsError,
 	connect,
+	dotenvMention,
+	modeAt,
+	originOf,
+	plain,
+	type RemoteGiven,
+	reasonOf,
+	redact,
+	remoteFetch,
+	remoteGiven,
+	remoteOrigin,
 	running,
 	ServerError,
+	tokenProblem,
 } from "@hatchlight/mcp";
 import { Api } from "./api";
 import { SeveralLinesError } from "./command";
@@ -15,8 +26,11 @@ import {
 	type Context,
 	EXIT,
 	type Io,
+	lines,
 	parse,
+	REMOTE_HELP,
 	UsageError,
+	type Values,
 } from "./commands";
 import { launcher, openInBrowser, serverArgs } from "./launcher";
 
@@ -198,6 +212,9 @@ class Interrupts {
 	}
 }
 
+/** What is written: no token, nor what a terminal acts on, whoever wrote it. */
+const clean = (text: string) => redact(plain(text));
+
 /** Standard input, output and error, as a person or a script uses them. */
 function terminal(interrupts: Interrupts): Io {
 	const tty = process.stderr.isTTY === true;
@@ -210,19 +227,20 @@ function terminal(interrupts: Interrupts): Io {
 		out: (line) => {
 			if (interrupts.hungUp) return;
 			clear();
-			process.stdout.write(`${line}\n`);
+			process.stdout.write(`${clean(line)}\n`);
 		},
 		err: (line) => {
 			if (interrupts.hungUp) return;
 			clear();
-			process.stderr.write(`${line}\n`);
+			process.stderr.write(`${clean(line)}\n`);
 		},
 		status: (line) => {
 			if (!tty || interrupts.hungUp) return;
 			if (line == null) return clear();
 			const width = process.stderr.columns || 80;
+			const text = clean(line);
 			const fitted =
-				line.length < width ? line : `${line.slice(0, width - 2)}…`;
+				text.length < width ? text : `${text.slice(0, width - 2)}…`;
 			process.stderr.write(`\r\x1b[2K${fitted}`);
 			shown = true;
 		},
@@ -238,7 +256,7 @@ function terminal(interrupts: Interrupts): Io {
 		readLine: (prompt) => {
 			clear();
 			return ask(
-				prompt,
+				clean(prompt),
 				true,
 				() => interrupts.atQuestion(),
 				interrupts.question,
@@ -260,6 +278,16 @@ function terminal(interrupts: Interrupts): Io {
 /** Times a command keeps, when not those it has. */
 type CommandTimes = Pick<Context, "pollMs" | "stopMs"> & { repeatMs?: number };
 
+/** The server a command uses, and how it is reached. */
+interface Target {
+	api: Api;
+	url: string;
+	/** Started for the command. */
+	started: boolean;
+	dataDir: string | null;
+	accounts: boolean;
+}
+
 /**
  * "server" or "demo" when that is what runs on a data directory, or what
  * would be started on it; else null. Asked apart from connecting, which a
@@ -268,13 +296,165 @@ type CommandTimes = Pick<Context, "pollMs" | "stopMs"> & { repeatMs?: number };
 async function serverMode(dataDir: string): Promise<string | null> {
 	const info = await readServerInfo(dataDir);
 	const mode = info
-		? await new Api(info.url, (url, init) =>
-				fetch(url, { ...init, signal: AbortSignal.timeout(3000) }),
-			)
-				.serverMode()
-				.catch(() => null)
+		? await modeAt(info.url, 3000).catch(() => null)
 		: appEnv(process.env, "MODE");
 	return mode && mode !== "personal" ? mode : null;
+}
+
+/**
+ * The server a command uses; or its exit code, when it says by itself that it
+ * does not apply. A token is sent only to the address given with it, once the
+ * server there says it has accounts.
+ */
+async function targetOf(
+	name: string,
+	command: Command,
+	values: Values,
+	positionals: string[],
+	io: Io,
+): Promise<Target | number> {
+	const { url, token } = givenTo(command, values, io);
+	const dataDir =
+		(values["data-dir"] as string | undefined) ?? defaultDataDir();
+	/** What to unset to use this computer, when no option says otherwise. */
+	const unset =
+		url && values.url == null
+			? " HATCHLIGHT_URL is set: unset it to use the Hatchlight on this computer."
+			: "";
+	// Refused before any server is asked anything.
+	const refuse = () => {
+		const { remote } = command;
+		const why =
+			typeof remote === "function" ? remote(positionals, values) : remote;
+		if (typeof why !== "string") return;
+		throw new Error(
+			`\`hatchlight ${name}\` cannot do this on a server with accounts: ${why} Nothing was done.${unset}`,
+		);
+	};
+
+	if (url) {
+		if (values["data-dir"] != null) {
+			throw new UsageError(
+				`--data-dir is for the Hatchlight on this computer, and ${unset ? "HATCHLIGHT_URL" : "--url"} names one elsewhere: use one of them.`,
+			);
+		}
+		if (command.onServer && !unset) {
+			return command.onServer("server", values, io);
+		}
+		refuse();
+		if (!token) {
+			throw new UsageError(
+				`--url needs a token too: set HATCHLIGHT_TOKEN.${unset}`,
+			);
+		}
+		const origin = usage(() => remoteOrigin(url, values.insecure === true));
+		const mode = await modeAt(origin, 5000).catch((error) => {
+			throw new Error(
+				`No Hatchlight server answers at ${origin}: ${(error as Error).message}`,
+			);
+		});
+		if (mode == null) {
+			throw new Error(
+				`What answers at ${origin} is not a Hatchlight server, or redirects to one: give the server's final address.`,
+			);
+		}
+		if (mode === "demo") throw new AccountsError(origin, mode);
+		if (mode !== "server") {
+			throw new Error(
+				`The Hatchlight at ${origin} has no accounts, so the token was not sent: use it without --url and a token, on its own computer.`,
+			);
+		}
+		return {
+			api: new Api(origin, remoteFetch(origin, token)),
+			url: origin,
+			started: false,
+			dataDir: null,
+			accounts: true,
+		};
+	}
+	if (token) {
+		throw new UsageError(
+			"A token needs the address of its server too, also on this computer: give --url or set HATCHLIGHT_URL; or go on without a token (--token, or HATCHLIGHT_TOKEN).",
+		);
+	}
+	if (values.insecure) throw new UsageError("--insecure goes with --url.");
+
+	if (command.onServer) {
+		const mode = await serverMode(dataDir);
+		if (mode) return command.onServer(mode, values, io);
+	}
+	const local = { dataDir, accounts: false };
+	if (command.offline) {
+		return { ...local, api: new Api(""), url: "", started: false };
+	}
+	const starts = appEnv(process.env, "MODE");
+	if (starts && starts !== "personal" && !(await readServerInfo(dataDir))) {
+		throw new Error(
+			`HATCHLIGHT_MODE is ${starts}, and no Hatchlight is running here: start it with \`hatchlight\` first.`,
+		);
+	}
+	try {
+		if (command.local) {
+			const here = await running(dataDir);
+			if (!here) {
+				throw new Error(
+					"Hatchlight is not running. Start it with `hatchlight`.",
+				);
+			}
+			return { ...local, api: new Api(here), url: here, started: false };
+		}
+		io.status("Connecting to Hatchlight…");
+		const connection = await connect(
+			dataDir,
+			launcher(),
+			serverArgs(values as { "data-dir"?: string; resources?: string }),
+		);
+		io.status(null);
+		return { ...local, ...connection, api: new Api(connection.url) };
+	} catch (error) {
+		// What no token can do is said first: an address would not help it.
+		if (error instanceof AccountsError && error.mode === "server") refuse();
+		throw error;
+	}
+}
+
+/** What comes of work whose failure is the command given wrong. */
+function usage<T>(work: () => T): T {
+	try {
+		return work();
+	} catch (error) {
+		throw new UsageError((error as Error).message);
+	}
+}
+
+/** The server and token a command is given. */
+function givenTo(command: Command, values: Values, io: Io): RemoteGiven {
+	// One that uses no server does not mind what the environment names.
+	const env = command.offline ? {} : process.env;
+	const options = values as RemoteGiven;
+	const given = usage(() => remoteGiven(options, env));
+	if (options.url || !given.url) {
+		// The two in the environment belong together: one is not for another.
+		if (
+			given.token &&
+			!options.token &&
+			env.HATCHLIGHT_URL &&
+			originOf(env.HATCHLIGHT_URL) !== originOf(`${options.url}`)
+		) {
+			throw new UsageError(
+				"HATCHLIGHT_TOKEN goes with HATCHLIGHT_URL, which is another server: give this one's token too.",
+			);
+		}
+		return given;
+	}
+	// With a token it was refused before. Without one nothing can be done there: an address this folder may
+	// have set is no reason to stop working here.
+	const found = dotenvMention(["HATCHLIGHT_URL"]);
+	if (!found?.name) return given;
+	io.err(
+		`HATCHLIGHT_URL is not used: ${found.file} in this folder mentions it, and there is no token. Using the Hatchlight on this computer.`,
+	);
+	return {};
 }
 
 /** Runs a command such as `hatchlight generate`; returns the exit code. */
@@ -289,36 +469,23 @@ export async function runCommand(
 	// Connecting, and commands that do not wait, end at once.
 	process.on("SIGINT", () => interrupts.take());
 	const io = terminal(interrupts);
+	let accounts: string | null = null;
 	try {
 		const { values, positionals } = parse(command, args);
 		if (values.help) {
-			io.out(command.usage);
+			lines(
+				io.out,
+				typeof command.remote === "string"
+					? command.usage
+					: `${command.usage}\n\n${REMOTE_HELP}`,
+			);
 			return EXIT.ok;
 		}
-		const dataDir =
-			(values["data-dir"] as string | undefined) ?? defaultDataDir();
-		if (command.onServer) {
-			const mode = await serverMode(dataDir);
-			if (mode) return command.onServer(mode, values, io);
-		}
-		let connection: Connection;
-		if (command.offline) {
-			connection = { url: "", started: false };
-		} else if (command.local) {
-			const url = await running(dataDir);
-			if (!url) {
-				io.err("Hatchlight is not running. Start it with `hatchlight`.");
-				return EXIT.failed;
-			}
-			connection = { url, started: false };
-		} else {
-			io.status("Connecting to Hatchlight…");
-			connection = await connect(
-				dataDir,
-				launcher(),
-				serverArgs(values as { "data-dir"?: string; resources?: string }),
-			);
-			io.status(null);
+		const target = await targetOf(name, command, values, positionals, io);
+		if (typeof target === "number") return target;
+		if (target.accounts) {
+			accounts = target.url;
+			io.err(`Using ${target.url}`);
 		}
 		interrupts.mode = command.interruptible;
 		if (command.stopsOnSignals) {
@@ -334,11 +501,13 @@ export async function runCommand(
 			}
 		}
 		const code = await command.run(values, positionals, {
-			api: new Api(connection.url),
+			api: target.api,
 			io,
-			url: connection.url,
-			dataDir,
-			startedServer: connection.started,
+			url: target.url,
+			dataDir: target.dataDir,
+			startedServer: target.started,
+			accounts: target.accounts,
+			again: values.url ? ` --url ${target.url}` : "",
 			pollMs: times.pollMs,
 			stopMs: times.stopMs,
 		});
@@ -352,10 +521,10 @@ export async function runCommand(
 			return EXIT.usage;
 		}
 		if (error instanceof ServerError) {
-			io.err(error.message);
+			io.err((accounts && tokenProblem(error, accounts)) || error.message);
 			return EXIT.failed;
 		}
-		io.err(`${(error as Error).message ?? error}`);
+		io.err(reasonOf(error));
 		return EXIT.failed;
 	}
 }

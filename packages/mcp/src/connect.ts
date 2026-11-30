@@ -1,23 +1,70 @@
 import { readServerInfo } from "@hatchlight/core";
+import { shortText } from "./client";
+import { withoutProxy } from "./loopback";
 
 /** How long a server started for this process may take to come up. */
 const START_TIMEOUT_MS = 60_000;
 /** How long an app that is starting may take to say where it listens. */
 const STARTING_APP_MS = 20_000;
 
+/** The server running here has accounts, or is a demo: it takes no one in unsigned. */
+export class AccountsError extends Error {
+	constructor(
+		readonly url: string,
+		readonly mode: string,
+	) {
+		super(
+			mode === "demo"
+				? "This Hatchlight is a public demo, which takes no commands: use it in a browser."
+				: `The Hatchlight running here is a server with accounts: make a token in Settings > AI agents, set HATCHLIGHT_TOKEN to it, and add --url ${url}`,
+		);
+	}
+}
+
+/**
+ * How the server at an address runs, as it says itself, asked without a
+ * token; null when nothing there says. Follows no redirect.
+ */
+export async function modeAt(
+	origin: string,
+	timeoutMs: number,
+): Promise<string | null> {
+	withoutProxy(origin);
+	const response = await fetch(`${origin}/api/server`, {
+		redirect: "manual",
+		signal: AbortSignal.timeout(timeoutMs),
+	});
+	const text = await shortText(response, timeoutMs);
+	try {
+		const { mode } = JSON.parse(text);
+		return response.ok && typeof mode === "string" ? mode : null;
+	} catch {
+		return null;
+	}
+}
+
 /** The server at `url`, if it answers soon and like Hatchlight. */
 async function answers(url: string): Promise<boolean> {
+	let status: number;
 	try {
 		const response = await fetch(`${url}/api/models`, {
 			signal: AbortSignal.timeout(3000),
 		});
-		return response.ok && Array.isArray(await response.json());
+		if (response.ok) return Array.isArray(await response.json());
+		status = response.status;
 	} catch {
 		return false;
 	}
+	if (status !== 401) return false;
+	const mode = await modeAt(url, 3000).catch(() => null);
+	if (mode === "server" || mode === "demo") throw new AccountsError(url, mode);
+	return false;
 }
 
-/** The address of the server running on a data directory, if it answers. */
+/**
+ * The address of the server running on a data directory, if it answers;
+ * throws when it has accounts.
+ */
 export async function running(dataDir: string): Promise<string | null> {
 	const info = await readServerInfo(dataDir);
 	return info && (await answers(info.url)) ? info.url : null;

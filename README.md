@@ -196,7 +196,8 @@ claude mcp add hatchlight -- bunx hatchlight mcp
 In the app, **Settings > AI agents** connects Claude Desktop, Claude
 Code, Cursor and Codex, or shows what to run or paste, as it does for VS Code.
 [Command line and agents](docs/command-line.md) covers every command, setting
-up from the terminal, and spending limits for agents.
+up from the terminal, using a server with accounts, and spending limits for
+agents.
 
 `hatchlight check ast_… --like ast_…` and the agents' `check_consistency`
 tool score how much a picture shows the same character as earlier ones, and

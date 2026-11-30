@@ -411,7 +411,7 @@ export function computerRows({ hardware, disk }: LocalModelsView): string[][] {
 		]),
 		[
 			"Models",
-			`${disk.path}: ${bytes(disk.usedBytes)} used, ${bytes(disk.freeBytes)} free`,
+			`${disk.path ? `${disk.path}: ` : ""}${bytes(disk.usedBytes)} used, ${bytes(disk.freeBytes)} free`,
 		],
 	];
 }
@@ -458,6 +458,8 @@ A key in the environment (FAL_KEY, OPENAI_API_KEY, ...) also works.
 
 ${COMMON_HELP}`,
 		options: {},
+		remote: ([action]) =>
+			action == null ? null : "keys are set in a browser, in Settings.",
 		async run(values, [action, provider, ...extra], { api, io }) {
 			const providers = await api.providers();
 			if (action == null) {
@@ -511,7 +513,8 @@ allows. Words narrow the list.
   --all             Also models that do not run on this machine
 ${COMMON_HELP}`,
 		options: { all: { type: "boolean", default: false } },
-		async run(values, positionals, { api, io }) {
+		remote: true,
+		async run(values, positionals, { api, io, accounts }) {
 			const view = await api.localModels();
 			const words = positionals.map((w) => w.toLowerCase());
 			const models = view.models.filter(
@@ -546,6 +549,8 @@ ${COMMON_HELP}`,
 			)) {
 				io.out(line);
 			}
+			// A server's folder is its own, and its models are for its admins.
+			if (accounts) return EXIT.ok;
 			io.err(
 				`Models are kept in ${view.disk.path} (${bytes(view.disk.freeBytes)} free). Install one with: hatchlight install <id>`,
 			);
@@ -577,6 +582,7 @@ ${COMMON_HELP}`,
 			yes: { type: "boolean", short: "y", default: false },
 		},
 		interruptible: "once",
+		remote: "models are installed by an admin, in a browser.",
 		async run(values, positionals, context) {
 			const { api, io } = context;
 			const [named, ...extra] = positionals;
@@ -650,6 +656,7 @@ Deletes an installed model's files. Files other installed models use stay.
 
 ${COMMON_HELP}`,
 		options: {},
+		remote: "models are deleted by an admin, in a browser.",
 		async run(values, [given, ...extra], { api, io }) {
 			if (!given || extra.length > 0) {
 				throw new UsageError("Name one installed model.");
@@ -678,6 +685,10 @@ its family (sd1, sdxl, flux, ...). Train your own with \`hatchlight train\`.
 
 ${COMMON_HELP}`,
 		options: {},
+		remote: ([action]) =>
+			action == null || action === "add"
+				? null
+				: "LoRAs are removed by an admin, in a browser.",
 		async run(values, [action, target, ...extra], { api, io }) {
 			if (action == null) {
 				const loras = await api.loras();
@@ -748,6 +759,8 @@ counted as skipped. Hatchlight looks again at startup; \`rescan\` looks now.
 
 ${COMMON_HELP}`,
 		options: {},
+		remote: ([action]) =>
+			action == null ? null : "folders are linked by an admin, in a browser.",
 		async run(values, [action, target, ...extra], { api, io }) {
 			const show = (folders: ModelFolder[]) => {
 				if (values.json) {
@@ -808,7 +821,8 @@ missing.
 
 ${COMMON_HELP}`,
 		options: {},
-		async run(values, _, { api, io, url, dataDir, startedServer }) {
+		remote: true,
+		async run(values, _, { api, io, url, dataDir, startedServer, accounts }) {
 			const [view, providers, trainer, captions, brain] = await Promise.all([
 				api.localModels(),
 				api.providers(),
@@ -822,7 +836,9 @@ ${COMMON_HELP}`,
 			const problems = computerProblems(view);
 			if (installed.length === 0 && !keys.some((k) => k.hasKey)) {
 				problems.push(
-					"Nothing can make pictures yet: `hatchlight setup` sets one up, step by step.",
+					accounts
+						? "Nothing can make pictures yet: an admin of the server installs a model, in a browser."
+						: "Nothing can make pictures yet: `hatchlight setup` sets one up, step by step.",
 				);
 			}
 			// The local language model runs through Windows under WSL, where it
@@ -862,7 +878,7 @@ ${COMMON_HELP}`,
 						? "not running; started for this check"
 						: `running at ${url}`,
 				],
-				["Data", dataDir],
+				...(dataDir == null ? [] : [["Data", dataDir]]),
 				...computerRows(view),
 				...view.engines
 					.filter((e) => e.installed)

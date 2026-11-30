@@ -64,6 +64,10 @@ ${COMMON_HELP}`,
 			kind: { type: "string" },
 			clear: { type: "boolean", default: false },
 		},
+		remote: ([name], values) =>
+			name === undefined && values.clear !== true
+				? null
+				: "an API token cannot change preferences.",
 		async run(values, [name, ...extra], { api, io }) {
 			const { kind } = values;
 			const clear = values.clear === true;
