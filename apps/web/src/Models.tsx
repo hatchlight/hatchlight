@@ -491,9 +491,14 @@ export function ModelRow({
 				<p className="text-sm leading-relaxed text-soft">
 					{summaryOf(t, model)}
 				</p>
-				<p className="text-[13px] text-dim">
-					{model.tasks.map((task) => taskText(t, task)).join(" · ")}
-				</p>
+				<ul
+					aria-label={t("models.task.label")}
+					className="flex flex-wrap gap-x-3 text-[13px] text-dim"
+				>
+					{model.tasks.map((task) => (
+						<li key={task}>{taskText(t, task)}</li>
+					))}
+				</ul>
 				{/* Language models write: they have no pictures to show. */}
 				{model.media !== "text" && model.demos.length > 0 && (
 					<div className="max-w-lg overflow-hidden rounded-xl">
