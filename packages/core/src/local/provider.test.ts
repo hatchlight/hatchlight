@@ -1640,6 +1640,41 @@ describe("running", () => {
 		]);
 	});
 
+	test("a Z-Image LoRA with flattened names reaches the engine renamed", async () => {
+		const Z = { ...FLUX, loraBase: "z-image" as const };
+		const { provider, fake, store, dir } = await setup(Z);
+		const flat = "lora_unet_layers_0_feed_forward_w1.alpha";
+		const lora = await store.loras.add(
+			new Blob([safetensors([flat], { ss_base_model_version: "z_image" })]),
+			"z.safetensors",
+		);
+		let given = "";
+		const local = provider((argv) => {
+			const at = argv[argv.indexOf("--lora-model-dir") + 1] as string;
+			given = readFileSync(join(at, `${lora.id}.safetensors`), "utf8");
+			return fake([])(argv);
+		});
+		await local.load();
+		const [model] = local.listModels();
+		const handle = await local.submit({
+			model: model as never,
+			params: params({ loras: [{ id: lora.id, weight: 1 }] }),
+			references: [],
+		});
+		for await (const _ of local.events(handle, {
+			apiKey: undefined,
+			signal: new AbortController().signal,
+		})) {
+		}
+		expect(given).toContain("diffusion_model.layers.0.feed_forward.w1.alpha");
+		expect(given).not.toContain(flat);
+		// The shelf's own file is as it was, and the job's folder is gone.
+		expect(await Bun.file(store.loras.path(lora.id)).text()).toContain(flat);
+		expect((await readdir(dir)).some((n) => n.startsWith("loras-"))).toBe(
+			false,
+		);
+	});
+
 	test("a job's LoRA folder goes when the engine fails or the job is canceled, and is named for Windows", async () => {
 		const SDXL = { ...FLUX, loraBase: "sdxl" as const };
 		const { fake, calls, store, gpuRoot, dir } = await setup(SDXL);

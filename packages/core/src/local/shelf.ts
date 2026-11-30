@@ -21,6 +21,8 @@ export interface SafetensorsHeader {
 	keys: string[];
 	/** What the trainer wrote down, such as `ss_tag_frequency`. */
 	metadata: Record<string, string>;
+	/** Each different first dimension the tensors have. */
+	rows?: number[];
 }
 
 /** Reads the names and metadata at the start of a safetensors file. */
@@ -50,7 +52,14 @@ export async function readSafetensorsHeader(
 			if (typeof value === "string") metadata[key] = value;
 		}
 	}
-	return { keys: Object.keys(tensors), metadata };
+	const rows = new Set<number>();
+	for (const tensor of Object.values(tensors)) {
+		const shape = (tensor as { shape?: unknown } | null)?.shape;
+		if (Array.isArray(shape) && typeof shape[0] === "number") {
+			rows.add(shape[0]);
+		}
+	}
+	return { keys: Object.keys(tensors), metadata, rows: [...rows] };
 }
 
 /** A name people can read: the author's title, else the file's name. */
@@ -117,6 +126,8 @@ export interface ShelfKind<T extends ShelfItem> {
 	};
 	/** Reads a new file's header into its notes; throws when it is not one. */
 	inspect(header: SafetensorsHeader, fileName: string): Notes<T>;
+	/** Whether notes may say a wrong family, so the file itself is asked. */
+	outdated?(notes: Record<string, unknown>): boolean;
 	/** Notes read back from disk, or null when they are not valid. */
 	parse(notes: Record<string, unknown>): Notes<T> | null;
 }
@@ -157,6 +168,8 @@ export interface ShelfOptions<T extends ShelfItem = ShelfItem> {
 export class Shelf<T extends ShelfItem> {
 	/** Uploads being written, which a move of the folder must wait for. */
 	private uploads = 0;
+	/** Families read from the files again, by path, size and time. */
+	private bases = new Map<string, unknown>();
 	/** Ids are chosen and notes written one at a time. */
 	private naming: Promise<unknown> = Promise.resolve();
 
@@ -267,6 +280,9 @@ export class Shelf<T extends ShelfItem> {
 			.json()
 			.catch(() => null);
 		if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+		if (this.kind.outdated?.(raw)) {
+			raw.base = (await this.baseNow(id, file)) ?? raw.base;
+		}
 		const notes = this.kind.parse(raw as Record<string, unknown>);
 		if (!notes) return null;
 		const { addedAt } = raw as { addedAt?: unknown };
@@ -276,6 +292,29 @@ export class Shelf<T extends ShelfItem> {
 			size: file.size,
 			addedAt: typeof addedAt === "number" ? addedAt : file.mtimeMs,
 		} as T;
+	}
+
+	/**
+	 * A file's family by today's rules, read from it once. Only remembered,
+	 * not written: notes are shared with other windows and older versions.
+	 */
+	private async baseNow(
+		id: string,
+		{ size, mtimeMs }: { size: number; mtimeMs: number },
+	): Promise<unknown> {
+		const path = this.ownPath(id);
+		const key = `${path}:${size}:${mtimeMs}`;
+		if (this.bases.has(key)) return this.bases.get(key);
+		try {
+			const header = await readSafetensorsHeader(Bun.file(path), () =>
+				this.unreadable(),
+			);
+			const { base } = this.kind.inspect(header, id) as { base?: unknown };
+			this.bases.set(key, base);
+			return base;
+		} catch {
+			return undefined;
+		}
 	}
 
 	/**

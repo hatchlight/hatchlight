@@ -700,3 +700,56 @@ describe("where a look goes", () => {
 		expect(added.id).toBe("ink-style-2");
 	});
 });
+
+test("files read by older rules are read again, keeping their ids", async () => {
+	const app = await temporary();
+	const keys = ["diffusion_model.single_blocks.0.linear1.lora_B.weight"];
+	await tree(app, {
+		"models/checkpoints/a.safetensors": safetensors(SDXL),
+		"models/loras/klein.safetensors": safetensors(keys, {
+			ss_base_model_version: "flux2_klein_4b",
+		}),
+		"models/loras/face.safetensors": safetensors(keys, {
+			ss_base_model_version: "sd_1.5",
+		}),
+	});
+	const file = join(await temporary(), "model-folders.json");
+	const first = await setup(file);
+	await first.folders.add(app);
+	const [klein] = (await first.loras.list()).filter(
+		(l) => l.base === "flux-2-klein-4b",
+	);
+	// As an older version kept them: one mistaken, one skipped.
+	const kept = JSON.parse(await Bun.file(file).text());
+	for (const record of kept.files) {
+		delete record.rules;
+		if (record.path.endsWith("klein.safetensors")) record.notes.base = "flux";
+		if (record.path.endsWith("face.safetensors")) {
+			delete record.notes;
+			delete record.kind;
+			delete record.id;
+			record.skip = "unknown";
+		}
+	}
+	await writeFile(file, JSON.stringify(kept));
+	const second = await setup(file);
+	await second.folders.rescan();
+	const bases = Object.fromEntries(
+		(await second.loras.list()).map((l) => [l.id, l.base]),
+	);
+	expect(bases).toEqual({
+		[klein?.id as string]: "flux-2-klein-4b",
+		face: "flux",
+	});
+	// Held by another program while read again, it is kept, for next time.
+	await writeFile(file, JSON.stringify(kept));
+	const path = join(app, "models/loras/klein.safetensors");
+	const { mtime, size } = await stat(path);
+	await writeFile(path, new Uint8Array(size));
+	await utimes(path, mtime, mtime);
+	const third = await setup(file);
+	await third.folders.rescan();
+	expect((await third.loras.list()).map((l) => l.id)).toContain(
+		klein?.id as string,
+	);
+});

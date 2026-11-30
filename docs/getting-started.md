@@ -293,7 +293,8 @@ A LoRA is a small file that teaches a model a style or a subject. On the
 **Models** screen:
 
 - **Add a LoRA**: add one you downloaded. LoRAs are made for one family of
-  models, such as SDXL, Stable Diffusion 1.5, FLUX, Z-Image or Wan.
+  models. Stable Diffusion XL and 1.5 (and checkpoints of them), FLUX.1
+  schnell, FLUX.2 klein 4B and Z-Image (Turbo too) take them.
 - **Add a model**: add a whole Stable Diffusion XL or 1.5 model (a
   checkpoint), as a `.safetensors` file.
 - **Models from other apps**: already have models in ComfyUI, AUTOMATIC1111,

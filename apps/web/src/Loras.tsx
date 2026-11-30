@@ -43,6 +43,10 @@ export function baseText(t: I18n["t"], base: LoraBase): string {
 			return t("loras.base.sdxl");
 		case "flux":
 			return t("loras.base.flux");
+		case "flux-2-klein-4b":
+			return t("loras.base.flux2Klein4b");
+		case "flux-2":
+			return t("loras.base.flux2");
 		case "wan":
 			return t("loras.base.wan");
 		case "z-image":

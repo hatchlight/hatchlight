@@ -354,7 +354,7 @@ async function installFromHub(
 		io.err(
 			added.kind === "checkpoint"
 				? `Added ${added.item.name}. Use it with: -m local/ckpt-${added.item.id}`
-				: `Added ${added.item.name} (${added.item.base}). Use it with <lora:${added.item.id}:1> in a prompt${added.item.trigger ? `, and the word ${added.item.trigger}` : ""}.`,
+				: `Added ${added.item.name} (${BASE_NAMES[added.item.base] ?? added.item.base}). Use it with <lora:${added.item.id}:1> in a prompt${added.item.trigger ? `, and the word ${added.item.trigger}` : ""}.`,
 		);
 		return EXIT.ok;
 	} catch (error) {
@@ -375,7 +375,9 @@ type HubEnd = Extract<
 const BASE_NAMES: Record<string, string> = {
 	sd1: "SD 1.5",
 	sdxl: "SDXL",
-	flux: "FLUX",
+	flux: "FLUX.1",
+	"flux-2-klein-4b": "FLUX.2 klein 4B",
+	"flux-2": "FLUX.2",
 	wan: "Wan",
 	"z-image": "Z-Image",
 };
@@ -691,7 +693,7 @@ ${COMMON_HELP}`,
 					loras.map((l) => [
 						l.id,
 						l.name,
-						l.base,
+						BASE_NAMES[l.base] ?? l.base,
 						l.trigger ? `trigger: ${l.trigger}` : "",
 						bytes(l.size),
 					]),
@@ -715,7 +717,7 @@ ${COMMON_HELP}`,
 				const lora = await api.addLora(basename(path), new Uint8Array(data));
 				if (values.json) json(io, lora);
 				io.err(
-					`Added ${lora.name} (${lora.base}). Use it with <lora:${lora.id}:1> in a prompt${lora.trigger ? `, and the word ${lora.trigger}` : ""}.`,
+					`Added ${lora.name} (${BASE_NAMES[lora.base] ?? lora.base}). Use it with <lora:${lora.id}:1> in a prompt${lora.trigger ? `, and the word ${lora.trigger}` : ""}.`,
 				);
 				return EXIT.ok;
 			}

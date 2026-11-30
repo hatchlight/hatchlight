@@ -73,8 +73,44 @@ async function boot() {
 		library: repo.library(),
 		loras: async () => loras,
 	});
-	return { service, engine, provider, loras };
+	return { service, engine, provider, registry, loras };
 }
+
+test("in a comparison each model gets its family's LoRAs, and none is refused", async () => {
+	const { service, provider, registry, loras } = await boot();
+	const [spec] = provider.listModels();
+	const of = (id: string, loraBase: "sdxl" | "z-image") => ({
+		...(spec as ModelSpec),
+		id,
+		capabilities: { ...(spec as ModelSpec).capabilities, loraBase },
+	});
+	const models = [of("fake/one", "sdxl"), of("fake/two", "z-image")];
+	registry.model = (id) => models.find((m) => m.id === id);
+	loras.push(
+		{ ...lora("zed"), base: "z-image" },
+		{ ...lora("f"), base: "flux" },
+	);
+	const sent = async (ids: string[], modelIds = models.map((m) => m.id)) =>
+		(
+			await service.createTurn(ana, {
+				prompt: "x",
+				count: 1,
+				referenceAssetIds: [],
+				extras: {},
+				modelIds,
+				loras: ids.map((id) => ({ id, weight: 1 })),
+			})
+		).turn.jobs.map((job) => job.params.loras?.map((l) => l.id));
+	expect(await sent(["rexy"])).toEqual([["rexy"], undefined]);
+	expect(await sent(["rexy", "zed"])).toEqual([["rexy"], ["zed"]]);
+	// One no model here takes is left out beside one that is taken, but one
+	// that is not installed never is.
+	expect(await sent(["f", "rexy"])).toEqual([["rexy"], undefined]);
+	expect(await sent(["gone", "rexy"])).toEqual([["gone", "rexy"], ["gone"]]);
+	// For no model here: it stays, and the provider says what is wrong.
+	expect(await sent(["f"])).toEqual([["f"], ["f"]]);
+	expect(await sent(["rexy"], ["fake/two"])).toEqual([["rexy"]]);
+});
 
 const ana: UserContext = { userId: "ana" };
 const bia: UserContext = { userId: "bia" };

@@ -38,6 +38,7 @@ export function classicModels(): LocalModelSpec[] {
 	return [
 		{
 			id: "sd-1.5",
+			loraBase: "sd1",
 			englishPrompts: true,
 			profile: {
 				family: "sd-1.5",

@@ -80,7 +80,8 @@ or depth map, and through fal it makes the map from any photo. Models that
 follow given pictures, such as FLUX.2 klein, keep the person from a
 reference in new scenes.
 
-**Your own styles.** Load LoRAs and your own SDXL or SD 1.5 checkpoints, or
+**Your own styles.** Load LoRAs for SDXL, SD 1.5, FLUX.1, FLUX.2 klein 4B and
+Z-Image, and your own SDXL or SD 1.5 checkpoints, or
 train an SDXL LoRA from your pictures: Hatchlight writes the captions, shows
 sample pictures while it learns, and lets you keep an earlier step. Already
 have models in ComfyUI, AUTOMATIC1111, Forge, Forge Neo, SwarmUI or Stability Matrix? Point

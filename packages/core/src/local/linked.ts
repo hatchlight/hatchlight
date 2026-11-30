@@ -28,7 +28,8 @@ import type {
 	ModelFolderSuggestion,
 } from "../types";
 import { CHECKPOINT_KIND } from "./checkpoints";
-import { LORA_KIND } from "./loras";
+import { writeWithEngineNames } from "./lora-names";
+import { LORA_KIND, LORA_RULES } from "./loras";
 import {
 	type LinkedFiles,
 	readSafetensorsHeader,
@@ -345,6 +346,8 @@ interface FileRecord {
 	id?: string;
 	notes?: Record<string, unknown>;
 	skip?: Skip;
+	/** The version of the rules the file was read by. */
+	rules?: number;
 }
 
 export interface LinkedFoldersOptions {
@@ -688,8 +691,17 @@ export class LinkedFolders {
 		const next: FileRecord[] = [];
 		const fresh: FileRecord[] = [];
 		for (const [path, file] of found) {
-			const known = byPath.get(path);
-			if (known && known.size === file.size && known.mtimeMs === file.mtimeMs) {
+			let known = byPath.get(path);
+			// Read by older rules, which could not tell its family.
+			const outdated = (f?: FileRecord) =>
+				f?.rules !== LORA_RULES &&
+				(f?.skip === "unknown" || f?.notes?.base === "flux");
+			if (
+				known &&
+				!outdated(known) &&
+				known.size === file.size &&
+				known.mtimeMs === file.mtimeMs
+			) {
 				next.push(known);
 				continue;
 			}
@@ -703,8 +715,11 @@ export class LinkedFolders {
 					);
 			if (moved) {
 				gone.splice(gone.indexOf(moved), 1);
-				next.push({ ...moved, path });
-				continue;
+				known = { ...moved, path };
+				if (!outdated(known)) {
+					next.push(known);
+					continue;
+				}
 			}
 			const read = await classify(path, file.size, file.kind);
 			const record: FileRecord = {
@@ -713,7 +728,18 @@ export class LinkedFolders {
 				size: file.size,
 				mtimeMs: file.mtimeMs,
 				addedAt: known?.addedAt ?? Date.now(),
+				rules: LORA_RULES,
 			};
+			if (
+				"skip" in read &&
+				read.skip === "unreadable" &&
+				known?.size === file.size &&
+				known.mtimeMs === file.mtimeMs
+			) {
+				// Only held by another program now: read again next time.
+				next.push(known);
+				continue;
+			}
 			if ("skip" in read) {
 				next.push({ ...record, skip: read.skip });
 				continue;
@@ -902,7 +928,7 @@ async function cachedCopy(
  * WSL makes), else a hard link to a copy kept in `cache`.
  */
 export async function lorasFolder(
-	loras: { id: string; path: string }[],
+	loras: { id: string; path: string; rename?: boolean }[],
 	options: {
 		dir: string;
 		cache: string;
@@ -917,6 +943,8 @@ export async function lorasFolder(
 	try {
 		for (const lora of loras) {
 			const to = join(dir, `${lora.id}.safetensors`);
+			// A copy under the names the engine knows, when it needs one.
+			if (lora.rename && (await writeWithEngineNames(lora.path, to))) continue;
 			const placed =
 				(await links.link(lora.path, to).then(
 					() => true,

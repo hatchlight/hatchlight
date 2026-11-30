@@ -152,7 +152,7 @@ function pictureRoom(
 }
 
 /** Whether a model takes a LoRA. `loras` are the ones installed, by id. */
-const takesLora = (
+export const takesLora = (
 	caps: ModelCapabilities,
 	id: string,
 	loras: ReadonlyMap<string, LoraInfo>,

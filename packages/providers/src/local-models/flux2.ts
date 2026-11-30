@@ -99,6 +99,7 @@ export function flux2Models(): LocalModelSpec[] {
 	return [
 		{
 			id: "flux-2-klein-4b",
+			loraBase: "flux-2-klein-4b",
 			profile: {
 				family: "flux-2-klein-4b",
 				name: "FLUX.2 klein 4B",

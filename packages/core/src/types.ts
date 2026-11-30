@@ -166,7 +166,16 @@ export const MAX_LORAS = 4;
  * The family of models a LoRA was trained on; it works only with those.
  * `sd1` is Stable Diffusion 1.x, `sdxl` SDXL and its turbo and fine-tunes.
  */
-export const LORA_BASES = ["sd1", "sdxl", "flux", "wan", "z-image"] as const;
+export const LORA_BASES = [
+	"sd1",
+	"sdxl",
+	"flux",
+	"flux-2-klein-4b",
+	// FLUX.2 of another size, or of one that cannot be told.
+	"flux-2",
+	"wan",
+	"z-image",
+] as const;
 export type LoraBase = (typeof LORA_BASES)[number];
 
 /** A LoRA kept in the models folder. */

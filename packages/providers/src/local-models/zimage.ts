@@ -132,6 +132,7 @@ export function zimageModels(): LocalModelSpec[] {
 	return [
 		{
 			id: "z-image",
+			loraBase: "z-image",
 			profile: {
 				family: "z-image",
 				name: "Z-Image",

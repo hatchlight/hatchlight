@@ -31,6 +31,8 @@ import {
 	linkedLoraCache,
 	lorasFolder,
 } from "./linked";
+import { engineName } from "./lora-names";
+import { readSafetensorsHeader } from "./shelf";
 import type { LocalModelStore, LocalRuntime } from "./store";
 import { WarmEngines } from "./warm";
 
@@ -1315,21 +1317,29 @@ export class LocalProvider implements ProviderAdapter<LocalHandle> {
 	/**
 	 * The handle's LoRAs, found where the models folder is now. The engine
 	 * reads them from one folder by id: with any from another app's folder,
-	 * they are all put in a folder of this job's, removed by `done`.
+	 * or with tensor names the engine would not know, they are all put in a folder of this job's, removed by `done`.
 	 */
 	private async engineLoras(
 		handle: LocalHandle,
 		runtime: LocalRuntime,
 	): Promise<{ loras: EngineLora[]; done(): Promise<void> }> {
-		const loras: EngineLora[] = [];
-		let linked = false;
+		const loras: (EngineLora & { rename: boolean })[] = [];
+		let apart = false;
 		for (const lora of handle.loras ?? []) {
 			// Deleted since the job was asked for: say so, not a vague failure.
 			const info = await this.store.loras.get(lora.id);
-			if (info.linked) linked = true;
-			loras.push({ ...lora, path: this.store.loras.path(lora.id) });
+			const path = this.store.loras.path(lora.id);
+			const flat =
+				info.base === "z-image" &&
+				(
+					await readSafetensorsHeader(Bun.file(path), () =>
+						this.store.loras.unreadable(),
+					)
+				).keys.some((key) => engineName(key) !== key);
+			if (info.linked || flat) apart = true;
+			loras.push({ ...lora, path, rename: flat });
 		}
-		if (!linked) return { loras, done: async () => {} };
+		if (!apart) return { loras, done: async () => {} };
 		const folder = await lorasFolder(loras, {
 			dir: jobLorasDir(runtime.scratch),
 			cache: linkedLoraCache(runtime.scratch),
@@ -1337,7 +1347,7 @@ export class LocalProvider implements ProviderAdapter<LocalHandle> {
 			links: this.links,
 		});
 		return {
-			loras: loras.map((lora) => ({
+			loras: loras.map(({ rename: _, ...lora }) => ({
 				...lora,
 				path: join(folder.dir, `${lora.id}.safetensors`),
 			})),

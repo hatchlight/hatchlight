@@ -180,6 +180,7 @@ export function starterModels(): LocalModelSpec[] {
 		},
 		{
 			id: "flux-schnell",
+			loraBase: "flux",
 			englishPrompts: true,
 			profile: PROFILES.fluxSchnell,
 			name: "FLUX.1 schnell",
@@ -246,6 +247,7 @@ export function starterModels(): LocalModelSpec[] {
 		},
 		{
 			id: "z-image-turbo",
+			loraBase: "z-image",
 			profile: PROFILES.zImage,
 			name: "Z-Image Turbo",
 			author: "Tongyi-MAI (Alibaba)",

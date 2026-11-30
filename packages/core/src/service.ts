@@ -6,7 +6,7 @@ import type { JobEngine } from "./engine";
 import { NotFoundError, ValidationError } from "./errors";
 import { newId } from "./ids";
 import type { KeyStore } from "./keys";
-import { applyLibrary } from "./library";
+import { applyLibrary, takesLora } from "./library";
 import { sniffMime } from "./mime";
 import type { ProviderRegistry } from "./provider";
 import { rankModels } from "./ranking";
@@ -334,12 +334,30 @@ export class ReelService {
 			);
 		}
 		const used = await this.libraryUsed(ctx, params);
-		const jobParams = models.map((model) =>
+		const adapted = models.map((model) =>
 			adaptParams(
 				model,
 				used ? applyLibrary(params, model, used, used.loras) : params,
 			),
 		);
+		// In a comparison each model gets its family's LoRAs. When none asked
+		// for is of any model's, or one is not here, the provider says so.
+		const asked = adapted.flatMap((p) => p.loras ?? []);
+		const installed =
+			asked.length > 0
+				? await this.installedLoras()
+				: new Map<string, LoraInfo>();
+		const anyTaken = asked.some(({ id }) =>
+			models.some((m) => takesLora(m.capabilities, id, installed)),
+		);
+		const jobParams = adapted.map((p, i) => {
+			const caps = (models[i] as ModelSpec).capabilities;
+			const loras = p.loras?.filter(
+				({ id }) =>
+					!anyTaken || !installed.has(id) || takesLora(caps, id, installed),
+			);
+			return { ...p, loras: loras?.length ? loras : undefined };
+		});
 
 		const now = Date.now();
 		let session: Session;

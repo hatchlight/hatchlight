@@ -106,6 +106,76 @@ describe("reading a LoRA", () => {
 		).toBe("sdxl");
 	});
 
+	test("FLUX.2 is told from FLUX.1", () => {
+		const keys = ["diffusion_model.single_blocks.0.linear1.lora_B.weight"];
+		const named = (ss_base_model_version: string) =>
+			loraBaseOf({ keys, metadata: { ss_base_model_version } });
+		// As ai-toolkit and musubi-tuner write it.
+		expect(named("flux2_klein_4b")).toBe("flux-2-klein-4b");
+		expect(named("Flux.2-klein-4b")).toBe("flux-2-klein-4b");
+		expect(named("flux2_klein_9b")).toBe("flux-2");
+		expect(named("Flux.2-klein-base-4b")).toBe("flux-2-klein-4b");
+		expect(named("Flux.2-dev")).toBe("flux-2");
+		expect(named("flux1")).toBe("flux");
+		// As musubi-tuner names Z-Image.
+		expect(named("z_image")).toBe("z-image");
+		// Without notes, by the width only FLUX.2's fused layer has; 18432 is
+		// in LoRAs of both.
+		const wide = (...rows: number[]) =>
+			loraBaseOf({ keys, metadata: {}, rows });
+		expect(wide(3072, 9216, 18432, 27648)).toBe("flux-2-klein-4b");
+		expect(wide(3072, 9216, 12288, 18432)).toBe("flux");
+		expect(wide(4096, 36864)).toBe("flux-2");
+		expect(wide(6144, 55296)).toBe("flux-2");
+		expect(
+			loraBaseOf({
+				keys,
+				metadata: { ss_base_model_version: "flux2" },
+				rows: [27648],
+			}),
+		).toBe("flux-2-klein-4b");
+	});
+
+	test("Z-Image is told by its main layers too, as each trainer names them", () => {
+		for (const key of [
+			"diffusion_model.layers.0.attention.to_q.lora_A.weight",
+			"lora_unet_layers_0_attention_to_q.lora_down.weight",
+		]) {
+			expect(loraBaseOf({ keys: [key], metadata: {} })).toBe("z-image");
+		}
+	});
+
+	test("relatives of a family are not taken for it", () => {
+		const of = (key: string, rows: number[]) =>
+			loraBaseOf({ keys: [key], metadata: {}, rows });
+		const fused =
+			"transformer.single_transformer_blocks.0.attn.to_qkv_mlp_proj.lora_A.weight";
+		expect(of(fused, [16])).toBe("flux-2");
+		expect(of(fused, [16, 27648])).toBe("flux-2-klein-4b");
+		const refiner =
+			"diffusion_model.noise_refiner.0.attention.out.lora_B.weight";
+		expect(of(refiner, [16, 3840])).toBe("z-image");
+		expect(of(refiner, [16, 2304])).toBeNull();
+	});
+
+	test("ai-toolkit's sd_1.5 is not believed", () => {
+		const metadata = { ss_base_model_version: "sd_1.5" };
+		expect(
+			loraBaseOf({
+				keys: [
+					"transformer.single_transformer_blocks.0.attn.to_q.lora_A.weight",
+				],
+				metadata,
+			}),
+		).toBe("flux");
+		expect(
+			loraBaseOf({
+				keys: ["unet.down_blocks.0.attentions.0.proj_in.lora_A.weight"],
+				metadata,
+			}),
+		).toBe("sd1");
+	});
+
 	test("the trigger word is the tag in every caption", () => {
 		expect(triggerOf(KOHYA_NOTES)).toBe("qzporcelain");
 		// No tag in every caption: no trigger.
@@ -197,6 +267,32 @@ describe("the shelf", () => {
 		).rejects.toMatchObject({ code: "loraUnknownBase" });
 		expect(await readdir(join(root, "loras"))).toEqual([]);
 		expect(changes()).toBe(0);
+	});
+
+	test("a LoRA kept under older rules is read again", async () => {
+		const { root, shelf } = await setup();
+		const keys = ["diffusion_model.single_blocks.0.linear1.lora_B.weight"];
+		const file = join(root, "loras", "klein.safetensors");
+		const notes = join(root, "loras", "klein.json");
+		const metadata = { ss_base_model_version: "flux2_klein_4b" };
+		await Bun.write(file, safetensors(keys, metadata));
+		// As it was told before FLUX.2 was known, and renamed since.
+		const old = { name: "Mine", base: "flux", trigger: "pxl", addedAt: 5 };
+		await Bun.write(notes, JSON.stringify(old));
+		const now = { ...old, id: "klein", base: "flux-2-klein-4b" };
+		expect(await shelf.get("klein")).toMatchObject(now);
+		// One of a FLUX.2 Hatchlight does not have stays, to be deleted.
+		await Bun.write(
+			file,
+			safetensors(keys, { ss_base_model_version: "flux2_klein_9b" }),
+		);
+		await utimes(file, 9, 9);
+		await Bun.write(notes, JSON.stringify(old));
+		expect((await shelf.list()).map((l) => [l.id, l.base])).toEqual([
+			["klein", "flux-2"],
+		]);
+		await shelf.remove("klein");
+		expect(await shelf.list()).toEqual([]);
 	});
 
 	test("a LoRA can be deleted; one that is not there is not found", async () => {

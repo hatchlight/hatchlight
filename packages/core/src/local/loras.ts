@@ -28,25 +28,57 @@ export function baseFromMetadata(
 	]
 		.filter(Boolean)
 		.join(" ")
-		.toLowerCase();
+		.toLowerCase()
+		.trim();
 	if (!named) return null;
+	// What ai-toolkit writes when it was told no family: FLUX.1 LoRAs of it
+	// say this too, so the tensor names decide.
+	if (named === "sd_1.5") return null;
 	if (/stable-diffusion-xl|sdxl/.test(named)) return "sdxl";
 	if (/stable-diffusion-v1|sd_v1|sd-v1/.test(named)) return "sd1";
+	// FLUX.2 is another family, and each of its sizes one of its own.
+	if (/flux[-_. ]?2/.test(named)) {
+		return /klein[-_ ]?(base[-_ ]?)?4b/.test(named)
+			? "flux-2-klein-4b"
+			: "flux-2";
+	}
 	if (/flux/.test(named)) return "flux";
 	if (/wan/.test(named)) return "wan";
-	if (/z-image|zimage/.test(named)) return "z-image";
+	if (/z[-_ ]?image/.test(named)) return "z-image";
 	// Named, but a family Hatchlight has no model for (SD 2, SD 3…): the
 	// tensor names would mistake it for one it has.
 	return "unknown";
 }
 
-/** The family the tensor names belong to, when the trainer left no note. */
-function baseFromKeys(keys: string[]): LoraBase | null {
+/**
+ * The width of FLUX.2's first fused layer, which FLUX.1 has no layer of: nine
+ * times the model's own, by its size.
+ */
+const FLUX2_FUSED: Record<number, LoraBase> = {
+	27648: "flux-2-klein-4b",
+	// Klein 9B and dev, which Hatchlight does not have.
+	36864: "flux-2",
+	55296: "flux-2",
+};
+
+/** The family the tensors belong to, when the trainer left no note. */
+function baseFromKeys({ keys, rows }: SafetensorsHeader): LoraBase | null {
 	const any = (pattern: RegExp) => keys.some((key) => pattern.test(key));
 	if (any(/double_blocks|single_blocks|single_transformer_blocks/)) {
-		return "flux";
+		const fused = rows?.find((n) => n in FLUX2_FUSED);
+		// The name Diffusers gives FLUX.2's fused layer.
+		if (fused == null && any(/to_qkv_mlp_proj/)) return "flux-2";
+		return fused == null ? "flux" : (FLUX2_FUSED[fused] ?? "flux");
 	}
-	if (any(/noise_refiner|context_refiner/)) return "z-image";
+	// Lumina 2, of which Z-Image is a wider relative, has no model here.
+	if (
+		!rows?.includes(2304) &&
+		any(
+			/noise_refiner|context_refiner|[._]layers[._]\d+[._]attention[._]to_[qkv]/,
+		)
+	) {
+		return "z-image";
+	}
 	if (any(/blocks[._]\d+[._](cross_attn|self_attn)/)) return "wan";
 	// SDXL has a second text encoder and names its UNet blocks the SGM way;
 	// its attention blocks go deeper than SD 1's two transformer blocks.
@@ -69,7 +101,11 @@ function baseFromKeys(keys: string[]): LoraBase | null {
 export function loraBaseOf(header: SafetensorsHeader): LoraBase | null {
 	const named = baseFromMetadata(header.metadata);
 	if (named === "unknown") return null;
-	return named ?? baseFromKeys(header.keys);
+	// A note that does not say which size of FLUX.2: the tensors may.
+	if (named === "flux-2" && baseFromKeys(header) === "flux-2-klein-4b") {
+		return "flux-2-klein-4b";
+	}
+	return named ?? baseFromKeys(header);
 }
 
 /**
@@ -119,6 +155,12 @@ export function loraId(name: string, taken: (id: string) => boolean): string {
 	return shelfId(name, taken, "lora");
 }
 
+/**
+ * Goes up when a file in a linked folder, already read, could now be told to be of another family.
+ * 2: FLUX.2 told from FLUX.1, and ai-toolkit's "sd_1.5" not believed.
+ */
+export const LORA_RULES = 2;
+
 /** What a LoRA file is, and how it is checked. */
 export const LORA_KIND: ShelfKind<LoraInfo> = {
 	folder: "loras",
@@ -143,6 +185,7 @@ export const LORA_KIND: ShelfKind<LoraInfo> = {
 			trigger: triggerOf(header.metadata),
 		};
 	},
+	outdated: (notes) => notes.base === "flux",
 	parse(notes) {
 		const { name, base, trigger } = notes;
 		if (typeof name !== "string" || !LORA_BASES.includes(base as LoraBase)) {
