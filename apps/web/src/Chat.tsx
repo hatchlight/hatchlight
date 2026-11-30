@@ -281,6 +281,7 @@ export function JobCard(props: {
 							? previewUrl(job.id, progress.preview, egg.attempt)
 							: undefined
 					}
+					resumeUrl={previewUrl(job.id, 0, egg.attempt)}
 					egg={egg}
 					state={
 						stopped
@@ -452,7 +453,8 @@ export function JobCard(props: {
 										<DevelopedImage
 											src={assetUrl(asset.id)}
 											alt={`${name}: ${props.prompt}`}
-											fresh={watched.current}
+											// Those of a job being tried again were there before.
+											fresh={watched.current && !pending}
 											from={shown.current ? 0.85 : 0}
 											egg={egg}
 											seed={props.index}

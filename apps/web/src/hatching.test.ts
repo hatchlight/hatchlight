@@ -46,6 +46,31 @@ test("trying again starts over with a whole egg", () => {
 	expect(marks.getItem("hatchlight.hatched")).toBe("[]");
 });
 
+for (const status of ["queued", "running"]) {
+	test(`trying again after a reload has an egg, seen first ${status}`, () => {
+		const marks = memory();
+		const id = `reload-${status}`;
+		marks.setItem("hatchlight.hatched", JSON.stringify([id]));
+		expect(eggOf({ id, status: "failed" }, marks)).toBeNull();
+		expect(eggOf({ id, status }, marks)?.hatch.seenAt).toBeNull();
+		expect(marks.getItem("hatchlight.hatched")).toBe("[]");
+	});
+}
+
+test("only the latest ended jobs keep their last picture", () => {
+	const marks = memory();
+	const made = Array.from({ length: 30 }, (_, i) => {
+		const egg = eggOf({ id: `many-${i}`, status: "running" }, marks);
+		if (!egg) throw new Error("no egg");
+		egg.picture = {} as HTMLImageElement;
+		eggOf({ id: `many-${i}`, status: "failed" }, marks);
+		return egg;
+	});
+	eggOf({ id: "many-next", status: "running" }, marks);
+	expect(made[0]?.picture).toBeNull();
+	expect(made.filter((egg) => egg.picture)).toHaveLength(20);
+});
+
 test("storage that refuses does not stop the egg", () => {
 	const refuses = {
 		getItem: () => {

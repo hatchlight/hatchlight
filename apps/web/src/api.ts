@@ -622,8 +622,10 @@ export const assetUrl = (id: string) => `/api/assets/${id}${media("?")}`;
 /** A picture a training made along the way, at a step. */
 export const sampleUrl = (trainingId: string, step: number) =>
 	`/api/trainings/${trainingId}/samples/${step}`;
-/** A running job's latest picture; `version` changes the address per picture. */
-/** Versions start over when a job is tried again, so the attempt counts too. */
+/**
+ * A running job's latest picture; `version` changes the address per picture.
+ * Versions start over when a job is tried again, so the attempt counts too.
+ */
 export const previewUrl = (jobId: string, version: number, attempt = 1) =>
 	`/api/jobs/${jobId}/preview?v=${version}&attempt=${attempt}${media("&")}`;
 /**

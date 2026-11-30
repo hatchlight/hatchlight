@@ -19,7 +19,18 @@ const OPENED_KEY = "hatchlight.hatched";
 /** Enough for the jobs that may be running when the page is reloaded. */
 const OPENED_MAX = 100;
 
+/** Ended jobs whose last picture is kept, for a card that stopped on it. */
+const PICTURES_MAX = 20;
+
 const eggs = new Map<string, Egg>();
+/** Jobs already over when first seen: one pending again is a new attempt. */
+const over = new Set<string>();
+
+/** A long session does not keep the last picture of every job in memory. */
+function forgetPictures(): void {
+	const ended = [...eggs.values()].filter((egg) => egg.ended && egg.picture);
+	for (const egg of ended.slice(0, -PICTURES_MAX)) egg.picture = null;
+}
 
 function tabStorage(): Marks | null {
 	try {
@@ -59,7 +70,8 @@ export function eggOf(
 	const pending = isPending(job.status);
 	let egg = eggs.get(job.id) ?? null;
 	if (pending && (!egg || egg.ended)) {
-		const again = egg !== null;
+		// One waiting has shown nothing yet, whatever was seen before.
+		const again = egg !== null || over.has(job.id) || job.status === "queued";
 		// Already running when first seen: how far it is comes at once.
 		const hatch = newHatch(!again && job.status === "running");
 		if (again) mark(marks, job.id, false);
@@ -71,9 +83,14 @@ export function eggOf(
 			picture: null,
 			ended: false,
 		};
+		// Set again at the end, so the oldest come first.
+		eggs.delete(job.id);
 		eggs.set(job.id, egg);
+		over.delete(job.id);
+		forgetPictures();
 	}
 	if (egg) egg.ended = !pending;
+	else over.add(job.id);
 	return egg;
 }
 

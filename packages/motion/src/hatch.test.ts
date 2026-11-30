@@ -10,7 +10,9 @@ describe("hatch", () => {
 		stepHatch(hatch, running(0.5), 100);
 		expect(hatch.crack).toBeGreaterThan(0);
 		expect(hatch.crack).toBeLessThan(0.5);
-		stepHatch(hatch, running(0.5), 5000);
+		for (let now = 200; now < 5000; now += 40) {
+			stepHatch(hatch, running(0.5), now);
+		}
 		expect(hatch.crack).toBeCloseTo(0.5);
 		stepHatch(hatch, running(0.1), 9000);
 		expect(hatch.crack).toBeCloseTo(0.5);
@@ -56,6 +58,13 @@ describe("hatch", () => {
 		stepHatch(hatch, { fraction: undefined, dim: 0.55 }, 0);
 		openHatch(hatch, 60_000);
 		expect(hatch.openMs).toBe(750);
+	});
+
+	test("a light not drawn for a while does not jump", () => {
+		const hatch = newHatch();
+		stepHatch(hatch, { fraction: undefined, dim: 0.55 }, 0);
+		stepHatch(hatch, running(), 10_000);
+		expect(hatch.dim).toBeGreaterThan(0.3);
 	});
 
 	test("a job under way shows its crack without replaying it", () => {

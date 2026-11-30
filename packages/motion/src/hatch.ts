@@ -14,6 +14,7 @@ const QUICK_MS = 2500;
 const CRACK_MS = 350;
 /** Steps arrive one by one; the crack moves between them. */
 const EASE_MS = 250;
+const STEP_MAX_MS = 100;
 
 export interface Hatch {
 	/** How far the crack is, 0 to 1. It never heals. */
@@ -59,7 +60,10 @@ export function stepHatch(
 	now: number,
 ): void {
 	const first = hatch.steppedAt === null;
-	const passed = first ? 0 : Math.max(0, now - (hatch.steppedAt as number));
+	// A frame that did not draw for a while picks up slowly, without a jump.
+	const passed = first
+		? 0
+		: Math.min(STEP_MAX_MS, Math.max(0, now - (hatch.steppedAt as number)));
 	hatch.steppedAt = now;
 	const ease = 1 - Math.exp(-passed / EASE_MS);
 	hatch.dim = first ? job.dim : hatch.dim + (job.dim - hatch.dim) * ease;

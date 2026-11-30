@@ -68,6 +68,8 @@ export function LatentFrame(props: {
 	fraction: number | undefined;
 	/** The picture as the model has it now, when it shows one. */
 	preview?: string;
+	/** Where that picture is even before the page is told of one. */
+	resumeUrl: string;
 	egg: Egg;
 	state: keyof typeof DIM;
 	/** Keeps eggs side by side from moving together. */
@@ -109,10 +111,12 @@ export function LatentFrame(props: {
 		) {
 			// Shown without its egg: a texture that comes late covers nothing.
 			if (moment.phase !== "picture") skipHatch(hatch);
+			// A job that stopped no longer says how far it was.
+			const done = fraction ?? (hatch.known ? hatch.crack : undefined);
 			// Comes in softly where the shell was.
 			const since = moment.phase === "picture" ? moment.since : Infinity;
 			const entering = 0.2 + 0.8 * Math.min(1, since / 800);
-			develop(element, picture, forming(fraction) * entering);
+			develop(element, picture, forming(done) * entering);
 			darken(element, hatch.dim);
 		} else if (shell && moment.phase !== "picture") {
 			const open = moment.phase === "open" ? moment.open : 0;
@@ -149,6 +153,28 @@ export function LatentFrame(props: {
 			current = false;
 		};
 	}, [props.preview, egg]);
+
+	// Opened before a reload: the server still has the picture it was showing,
+	// and the next one may take long, or never come.
+	const resume = hatch.seenAt !== null && !egg.picture && !props.preview;
+	const [resumed] = useState(() => (resume ? props.resumeUrl : null));
+	useEffect(() => {
+		if (!resumed) return;
+		let current = true;
+		loadImage(resumed)
+			.then((image) => {
+				if (!current || egg.picture) return;
+				egg.picture = image;
+				const element = canvas.current;
+				if (element && reduceMotion()) {
+					paint.current(element, performance.now());
+				}
+			})
+			.catch(() => {});
+		return () => {
+			current = false;
+		};
+	}, [resumed, egg]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: with reduced motion nothing else redraws the egg as the job advances
 	useEffect(() => {
@@ -227,6 +253,7 @@ export function DevelopedImage(props: {
 	className?: string;
 }) {
 	const canvas = useRef<HTMLCanvasElement>(null);
+	const [fresh] = useState(props.fresh);
 	// Where the picture was when it finished forming, read once.
 	// Behind a shell still closed, none of it was seen yet.
 	const [from] = useState(() => {
@@ -236,9 +263,7 @@ export function DevelopedImage(props: {
 			hatchAt(props.egg.hatch, performance.now()).phase !== "picture";
 		return Math.min(props.from ?? 0, closed ? 0.3 : 1);
 	});
-	const [developing, setDeveloping] = useState(
-		() => props.fresh && !reduceMotion(),
-	);
+	const [developing, setDeveloping] = useState(() => fresh && !reduceMotion());
 
 	const { seed = 0, first = false } = props;
 	// Its own egg, even if the job is tried again meanwhile.
@@ -286,12 +311,15 @@ export function DevelopedImage(props: {
 				else latent(element, 1, time);
 				return;
 			}
+			// Shown without its egg: a texture that comes late covers nothing.
+			if (hatch && !shell) skipHatch(hatch);
 			start ??= time;
 			const t = Math.min(1, (time - start) / DEVELOP_MS);
 			// Fast at first, lingering as the last details come in.
 			develop(element, image, from + (1 - from) * (1 - (1 - t) ** 3));
 			if (t === 1) {
 				cancelAnimationFrame(frame);
+				if (egg) egg.picture = null;
 				setDeveloping(false);
 			}
 		};
@@ -326,7 +354,7 @@ export function DevelopedImage(props: {
 						? // Out of the way, so the frame keeps its shape until the end.
 							"absolute inset-0 h-full opacity-0"
 						: // A developed print is already on screen; only the others fade in.
-							props.fresh
+							fresh
 							? ""
 							: "print-in"
 				}`}
