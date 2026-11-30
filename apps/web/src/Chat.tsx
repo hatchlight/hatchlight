@@ -295,7 +295,7 @@ export function JobCard(props: {
 								size="sm"
 								onClick={() => cancel.mutate()}
 								disabled={cancel.isPending}
-								className="font-sans max-md:h-10"
+								className="font-sans max-md:min-h-10"
 							>
 								{t("common.cancel")}
 							</Button>
@@ -365,7 +365,7 @@ export function JobCard(props: {
 							size="sm"
 							onClick={() => retry.mutate()}
 							disabled={retry.isPending}
-							className="max-md:h-10"
+							className="max-md:min-h-10"
 						>
 							{t("job.retry")}
 						</Button>

@@ -107,7 +107,7 @@ export function Inspector({
 				{!video && (
 					<Button
 						onClick={() => onUseAsReference(item.assetId)}
-						className="h-[42px] font-semibold"
+						className="min-h-[42px] font-semibold"
 					>
 						{t("common.useAsReference")}
 					</Button>
@@ -118,7 +118,7 @@ export function Inspector({
 							variant="outline"
 							disabled={upscale.busy}
 							onClick={() => upscale.run(item.assetId)}
-							className="h-[42px]"
+							className="min-h-[42px]"
 						>
 							{t("job.upscale", { factor: i18n.number(upscale.factor) })}
 						</Button>
@@ -126,18 +126,18 @@ export function Inspector({
 					<Button
 						variant="outline"
 						onClick={() => onOpen(item)}
-						className="h-[42px] [&:only-child]:col-span-2"
+						className="min-h-[42px] [&:only-child]:col-span-2"
 					>
 						{t("inspector.openLarge")}
 					</Button>
 				</div>
-				<SaveToLibrary item={item} className="[&>button]:h-[42px]" />
+				<SaveToLibrary item={item} className="[&>button]:min-h-[42px]" />
 				{talkHref && (
 					<Button
 						variant="ghost"
 						nativeButton={false}
 						render={<a href={talkHref} />}
-						className="h-[42px] border border-line text-soft"
+						className="min-h-[42px] border border-line text-soft"
 					>
 						{t("inspector.talk")}
 					</Button>
@@ -174,7 +174,7 @@ export function Inspector({
 				<DeleteAsset
 					assetId={item.assetId}
 					onDeleted={onDeleted}
-					className="h-[42px]"
+					className="min-h-[42px]"
 				/>
 			</div>
 			{item.prompt && (
@@ -228,7 +228,7 @@ function CharacterCheck({
 					variant="outline"
 					disabled={busy}
 					onClick={onCompare}
-					className="h-[42px]"
+					className="min-h-[42px]"
 				>
 					{busy ? t("character.comparing") : t("character.compare")}
 				</Button>
@@ -236,7 +236,7 @@ function CharacterCheck({
 			<Button
 				variant="ghost"
 				onClick={() => character.choose(character.chosen ? null : assetId)}
-				className="h-9 text-[13px] text-soft"
+				className="min-h-9 text-[13px] text-soft"
 			>
 				{character.chosen ? t("character.unchoose") : t("character.choose")}
 			</Button>

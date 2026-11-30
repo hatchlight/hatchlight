@@ -41,6 +41,11 @@ bun test && bun run typecheck && bun run lint
 
 `bun run format` fixes formatting and the order of imports.
 
+After changing how a screen looks, or a translation, also run
+`bun run build && bun run check:layout`: it opens the app in Google Chrome, in
+every language and at several widths, and fails when a text leaves its button,
+tab or badge.
+
 ## How the project is laid out
 
 | Package              | What it holds                                                              |
