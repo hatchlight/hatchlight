@@ -901,12 +901,13 @@ export function Chat({
 							}}
 						>
 							<div className="mx-auto flex w-full max-w-[820px] flex-col gap-10 px-4 py-5 md:px-7 md:py-6">
-								{hasPictures && (
-									// Its room is kept: what was clicked does not move.
+								{turns.length > 0 && (
+									// Its room is kept: nothing moves as a picture comes or is
+									// chosen.
 									<p
 										className={cn(
 											"text-center text-[13px] text-dim",
-											shown && "invisible",
+											(shown || !hasPictures) && "invisible",
 										)}
 									>
 										{t("inspector.empty")}
