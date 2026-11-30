@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { rmSync, writeFileSync } from "node:fs";
+import { rmSync, symlinkSync, writeFileSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import {
 	lstat,
@@ -932,6 +932,49 @@ describe("settings another program changes meanwhile", () => {
 			expect(await readFile(join(r.folder, "kept"), "utf8")).toBe(own);
 			expect((await lstat(backup)).isSymbolicLink()).toBe(true);
 			expect(await readFile(r.path, "utf8")).not.toBe(own);
+		});
+
+		test(`a copy's link goes where the system says: ${name}`, async () => {
+			const r = await racing();
+			await writeFile(r.path, own);
+			await mkdir(join(r.folder, "far", "deep"), { recursive: true });
+			await symlink(join("far", "deep"), join(r.folder, "sub"));
+			await symlink("sub/../kept", `${r.path}.before-hatchlight`);
+			await act(r.agents);
+			expect(await readFile(join(r.folder, "far", "kept"), "utf8")).toBe(own);
+			expect(await readdir(r.folder)).not.toContain("kept");
+		});
+
+		test(`a copy's link filled meanwhile keeps what it has: ${name}`, async () => {
+			const r = await racing();
+			await writeFile(r.path, own);
+			await symlink("kept", `${r.path}.before-hatchlight`);
+			const real = fs.readlink;
+			const look = spyOn(fs, "readlink").mockImplementation((async (
+				path: string,
+			) => {
+				writeFileSync(join(r.folder, "kept"), "another's");
+				return real(path);
+			}) as typeof real);
+			await act(r.agents).finally(() => look.mockRestore());
+			expect(await readFile(join(r.folder, "kept"), "utf8")).toBe("another's");
+		});
+
+		test(`a copy's link that never ends stops the write: ${name}`, async () => {
+			const r = await racing();
+			await writeFile(r.path, own);
+			await symlink("0", `${r.path}.before-hatchlight`);
+			let made = 0;
+			const look = spyOn(fs, "readlink").mockImplementation((async () => {
+				// It gives up well before this.
+				if (made < 200) symlinkSync("nothing", join(r.folder, `${made}`));
+				return `${made++}`;
+			}) as unknown as typeof fs.readlink);
+			await expect(
+				act(r.agents).finally(() => look.mockRestore()),
+			).rejects.toMatchObject({ code: "EEXIST" });
+			expect(made).toBe(40);
+			expect(await readFile(r.path, "utf8")).toBe(own);
 		});
 
 		for (const [what, to, code] of [

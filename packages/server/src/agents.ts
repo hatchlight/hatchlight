@@ -13,7 +13,15 @@ import {
 	stat,
 	writeFile,
 } from "node:fs/promises";
-import { delimiter, dirname, posix, resolve, win32 } from "node:path";
+import {
+	delimiter,
+	dirname,
+	isAbsolute,
+	posix,
+	resolve,
+	sep,
+	win32,
+} from "node:path";
 import {
 	APP_NAME,
 	appEnv,
@@ -789,7 +797,7 @@ async function readServers(path: string, owner: AgentId): Promise<Servers> {
  * Copies a file where there is none yet, through a link to nothing if that is
  * what is there.
  */
-async function keepCopy(from: string, to: string): Promise<void> {
+async function keepCopy(from: string, to: string, hops = 40): Promise<void> {
 	try {
 		await copyFile(from, to, constants.COPYFILE_EXCL);
 	} catch (error) {
@@ -801,7 +809,13 @@ async function keepCopy(from: string, to: string): Promise<void> {
 				return true;
 			},
 		);
-		if (missing) await keepCopy(from, resolve(dirname(to), await readlink(to)));
+		if (!missing) return;
+		if (hops === 0) throw error;
+		const link = await readlink(to);
+		// Put together as text: the system takes a ".." off only after following
+		// the links before it.
+		const next = isAbsolute(link) ? link : `${dirname(to)}${sep}${link}`;
+		await keepCopy(from, next, hops - 1);
 	}
 }
 
