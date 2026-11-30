@@ -1,22 +1,19 @@
 import { readServerInfo } from "@hatchlight/core";
 import { shortText } from "./client";
-import { withoutProxy } from "./loopback";
+import { VERIFIED, withoutProxy } from "./loopback";
 
 /** How long a server started for this process may take to come up. */
 const START_TIMEOUT_MS = 60_000;
 /** How long an app that is starting may take to say where it listens. */
 const STARTING_APP_MS = 20_000;
 
-/** The server running here has accounts, or is a demo: it takes no one in unsigned. */
+/** A server with accounts, or a public demo: it takes no one in unsigned. */
 export class AccountsError extends Error {
-	constructor(
-		readonly url: string,
-		readonly mode: string,
-	) {
+	constructor(readonly mode: string) {
 		super(
 			mode === "demo"
 				? "This Hatchlight is a public demo, which takes no commands: use it in a browser."
-				: `The Hatchlight running here is a server with accounts: make a token in Settings > AI agents, set HATCHLIGHT_TOKEN to it, and add --url ${url}`,
+				: "The Hatchlight running here is a server with accounts: make a token in Settings > AI agents, set HATCHLIGHT_TOKEN to it, and add --url <address>.",
 		);
 	}
 }
@@ -32,12 +29,14 @@ export async function modeAt(
 	withoutProxy(origin);
 	const response = await fetch(`${origin}/api/server`, {
 		redirect: "manual",
+		// What it is asked after may use the same connection.
+		tls: VERIFIED,
 		signal: AbortSignal.timeout(timeoutMs),
 	});
 	const text = await shortText(response, timeoutMs);
 	try {
 		const { mode } = JSON.parse(text);
-		return response.ok && typeof mode === "string" ? mode : null;
+		return typeof mode === "string" ? mode : null;
 	} catch {
 		return null;
 	}
@@ -45,26 +44,17 @@ export async function modeAt(
 
 /** The server at `url`, if it answers soon and like Hatchlight. */
 async function answers(url: string): Promise<boolean> {
-	let status: number;
 	try {
 		const response = await fetch(`${url}/api/models`, {
 			signal: AbortSignal.timeout(3000),
 		});
-		if (response.ok) return Array.isArray(await response.json());
-		status = response.status;
+		return response.ok && Array.isArray(await response.json());
 	} catch {
 		return false;
 	}
-	if (status !== 401) return false;
-	const mode = await modeAt(url, 3000).catch(() => null);
-	if (mode === "server" || mode === "demo") throw new AccountsError(url, mode);
-	return false;
 }
 
-/**
- * The address of the server running on a data directory, if it answers;
- * throws when it has accounts.
- */
+/** The address of the server running on a data directory, if it answers. */
 export async function running(dataDir: string): Promise<string | null> {
 	const info = await readServerInfo(dataDir);
 	return info && (await answers(info.url)) ? info.url : null;
@@ -149,6 +139,10 @@ export async function connect(
 		await Bun.sleep(250);
 		const later = await running(dataDir);
 		if (later) return { url: later, started: false };
+		// Something does run here: it may be what lets no one in unsigned.
+		const info = await readServerInfo(dataDir);
+		const mode = info && (await modeAt(info.url, 3000).catch(() => null));
+		if (mode === "server" || mode === "demo") throw new AccountsError(mode);
 	}
 	throw new Error(
 		"Hatchlight is running on this data directory but does not answer",

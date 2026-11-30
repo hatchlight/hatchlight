@@ -1,5 +1,6 @@
 import { type ParseArgsOptionsConfig, parseArgs } from "node:util";
-import { REMOTE_OPTIONS } from "@hatchlight/mcp";
+import { REMOTE_OPTIONS, UNSAFE } from "@hatchlight/mcp";
+import { ID } from "@hatchlight/tools";
 import type { Api } from "./api";
 
 /**
@@ -138,14 +139,12 @@ export const COMMON_HELP = `  --json            Print the result as JSON, for sc
   -h, --help        Show this help`;
 
 export const REMOTE_HELP = `On a server with accounts (make a token in its Settings > AI agents):
-  --url <origin>    The server's address (or HATCHLIGHT_URL)
+  --url <origin>    The server's address. Without it, the Hatchlight on this
+                    computer is used
   --token <t>       Your API token. Better in HATCHLIGHT_TOKEN: in there,
                     other users of this computer do not see it
   --insecure        Allow plain http to a server not on this computer: the
-                    network and any HTTP_PROXY can read the token
-Both are needed, also on the computer that runs the server. A token is not
-used in a folder whose .env files mention Hatchlight's, proxy, certificate or
-Bun settings: run it from another folder.`;
+                    network and any HTTP_PROXY can read the token`;
 
 /** Text of several lines, each written as one. */
 export function lines(write: (line: string) => void, text: string): void {
@@ -154,15 +153,13 @@ export function lines(write: (line: string) => void, text: string): void {
 
 /** JSON whose texts hold nothing a terminal acts on: escaped, not lost. */
 const stringify = (value: unknown, indent?: number) =>
-	JSON.stringify(value, null, indent).replace(
-		/[\p{Cc}\p{Cf}\u2028\u2029]/gu,
-		(c) =>
-			c === "\n"
-				? c
-				: c
-						.split("")
-						.map((u) => `\\u${u.charCodeAt(0).toString(16).padStart(4, "0")}`)
-						.join(""),
+	JSON.stringify(value, null, indent).replace(UNSAFE, (c) =>
+		c === "\n"
+			? c
+			: c
+					.split("")
+					.map((u) => `\\u${u.charCodeAt(0).toString(16).padStart(4, "0")}`)
+					.join(""),
 	);
 
 export const json = (io: Io, value: unknown) =>
@@ -237,6 +234,9 @@ export function id(
 	if (!pattern.test(value)) throw new UsageError(`Not ${what}: ${value}`);
 	return value;
 }
+
+/** An id in a command to run next: one a server made up is not for a shell. */
+export const typed = (value: string) => (ID.test(value) ? value : "<id>");
 
 /** Waits a while, or less if `signal` stops it. */
 export function pause(ms: number, signal: AbortSignal): Promise<void> {

@@ -1,10 +1,9 @@
 import { parseArgs } from "node:util";
 import { defaultDataDir } from "@hatchlight/core";
 import {
+	AccountsError,
 	REMOTE_OPTIONS,
-	type RemoteGiven,
 	reasonOf,
-	remoteGiven,
 	runMcp,
 	runRemoteMcp,
 } from "@hatchlight/mcp";
@@ -21,8 +20,6 @@ that stops with it. Agents cannot install models; the user does, in the app.
 With --url, it uses a Hatchlight server elsewhere instead, as the person an
 API token belongs to (Settings > AI agents). The token's own scopes
 and spending limit apply; --allow-paid and --spend-limit add to them here.
-A token is not used in a folder whose .env files mention Hatchlight's, proxy,
-certificate or Bun settings: run it from another folder.
 
 Options:
   --data-dir <p>        The data directory (default ${defaultDataDir()})
@@ -65,14 +62,8 @@ export async function mcp(args: string[]): Promise<void> {
 		console.error("--spend-limit only applies with --allow-paid");
 		process.exit(1);
 	}
-	let given: RemoteGiven;
-	try {
-		given = remoteGiven(values, process.env);
-	} catch (error) {
-		console.error(reasonOf(error));
-		process.exit(1);
-	}
-	const { url, token } = given;
+	const url = values.url ?? process.env.HATCHLIGHT_URL;
+	const token = values.token ?? process.env.HATCHLIGHT_TOKEN;
 	if (url || token) {
 		if (!url || !token) {
 			console.error(
@@ -100,5 +91,9 @@ export async function mcp(args: string[]): Promise<void> {
 		serverArgs: serverArgs(values),
 		allowPaid: values["allow-paid"],
 		spendLimitUsd: limit,
+	}).catch((error) => {
+		if (!(error instanceof AccountsError)) throw error;
+		console.error(reasonOf(error));
+		process.exit(1);
 	});
 }

@@ -9,7 +9,6 @@ import {
 	modeAt,
 	remoteClient,
 	remoteFetch,
-	remoteGiven,
 	remoteOrigin,
 } from "./index";
 import { startServer } from "./testing";
@@ -187,6 +186,15 @@ test("an answer that should be short is not read without end", async () => {
 		"answered 500",
 	);
 	expect(sent).toBeLessThan(16 * 1024 * 1024);
+	// Shown whole when it only is long, and by its status when it is no text.
+	const said = (error: unknown) =>
+		new HatchlightClient(
+			stand(() => Response.json({ error }, { status: 400 })).url,
+		)
+			.models()
+			.catch((e) => e.message);
+	expect(await said("x".repeat(100_000))).toHaveLength(100_000);
+	expect(await said({ a: 1 })).toBe("Hatchlight answered 400");
 	const slow = endless(500, 1, 20);
 	const started = Date.now();
 	expect(await shortText(slow, 100)).toBe("");
@@ -195,29 +203,4 @@ test("an answer that should be short is not read without end", async () => {
 	const silent = stand(() => new Response(new ReadableStream({})));
 	await expect(modeAt(silent.url, 100)).rejects.toThrow();
 	expect(Date.now() - started).toBeLessThan(3000);
-});
-
-test("the server and token come from the options, else the environment", () => {
-	const env = { HATCHLIGHT_URL: "https://a.example", HATCHLIGHT_TOKEN: "env" };
-	expect(remoteGiven({}, env)).toEqual({
-		url: "https://a.example",
-		token: "env",
-	});
-	expect(remoteGiven({ token: "own" }, env).token).toBe("own");
-	// The same server, written otherwise, has the same token.
-	expect(remoteGiven({ url: "https://A.example/x" }, env).token).toBe("env");
-	// What is around a token is not of it.
-	expect(remoteGiven({ token: " own\r\n" }, env).token).toBe("own");
-	expect(remoteGiven({}, { HATCHLIGHT_TOKEN: " own\n" }).token).toBe("own");
-	expect(remoteGiven({}, { HATCHLIGHT_TOKEN: " " }).token).toBeUndefined();
-	expect(() => remoteGiven({ token: " " }, env)).toThrow("--token is empty");
-	expect(
-		remoteGiven({ url: "https://b.example" }, { HATCHLIGHT_TOKEN: "env" }),
-	).toEqual({ url: "https://b.example", token: "env" });
-	expect(remoteGiven({}, { HATCHLIGHT_URL: "", HATCHLIGHT_TOKEN: "" })).toEqual(
-		{},
-	);
-	expect(() => remoteGiven({ url: "" }, env)).toThrow("--url is empty");
-	expect(() => remoteGiven({ token: "" }, env)).toThrow("--token is empty");
-	expect(() => remoteGiven({ token: "two words" }, env)).toThrow("characters");
 });

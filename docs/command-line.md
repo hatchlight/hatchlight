@@ -217,26 +217,25 @@ token you make in its **Settings > AI agents**:
 
 ```sh
 read -rs HATCHLIGHT_TOKEN && export HATCHLIGHT_TOKEN   # paste it: not shown
-export HATCHLIGHT_URL=https://hatchlight.example.com
-hatchlight generate "a lighthouse at dusk" -o out/
+hatchlight generate "a lighthouse at dusk" -o out/ --url https://hatchlight.example.com
 ```
 
-`--url` and `--token` do the same for one command, but other users of your
-computer can see a token given as an option. Both the address and the token
-are needed, also on the computer that runs the server. Each command says on
-standard error which server it uses, and starts and stops none. A server
-elsewhere and `--data-dir` do not go together, and `--url` does not take the
-environment's token when `HATCHLIGHT_URL` names another server.
+Without `--url`, a command uses the Hatchlight on this computer, whatever the
+environment says: `HATCHLIGHT_URL` is for `hatchlight mcp` only. `--token` gives
+the token too, but other users of your computer can see an option. Both the
+address and the token are needed, also on the computer that runs the server.
+Each command says on standard error which server it uses, and starts and stops
+none. `--url` and `--data-dir` do not go together.
 
 The token is sent only to a server that says it has accounts. Commands follow
 no redirect, so give the server's final address. Plain `http://` is refused,
 except to this computer or with `--insecure`: the network, and the proxy when
 `HTTP_PROXY` names one, can then read the token.
 
-A token is not used in a folder with a `.env` file (or `.env.local` and the
-like) that mentions Hatchlight's variables, a proxy, certificates or Bun's
-settings: such a file could send the token elsewhere. Run the command, or
-`hatchlight mcp`, from another folder.
+Over https the server's certificate is always checked, in `hatchlight mcp` too,
+whatever `NODE_TLS_REJECT_UNAUTHORIZED` says. For a server with a certificate
+of your own, export `NODE_EXTRA_CA_CERTS` with the path of the certificate, or
+of the authority that signed it.
 
 | Command                                                   | On a server                        | Token permission          |
 | --------------------------------------------------------- | ---------------------------------- | ------------------------- |
@@ -252,12 +251,8 @@ settings: such a file could send the token elsewhere. Run the command, or
 | `setup`, `install`, `uninstall`, `open`                   | no                                 |                           |
 | `completions`                                             | uses no server                     |                           |
 
-What a token cannot do is refused before anything is asked. With
-`HATCHLIGHT_URL` set, a command that cannot use that server is refused too,
-rather than done on this computer: unset it first. Only when a `.env` file of
-the folder mentions `HATCHLIGHT_URL`, and there is no token, is it left aside,
-which the command says. `users`, `backup` and `restore` always act on this
-computer's data directory.
+What a token cannot do is refused before anything is asked. `users`, `backup`
+and `restore` always act on this computer's data directory.
 
 Paid models also need the token's _paid models_ permission, besides
 `--allow-paid`. `retry` needs `--allow-paid` on a server, where what is run

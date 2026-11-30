@@ -1352,6 +1352,19 @@ describe("an error", () => {
 	});
 });
 
+test("an id a server made up is not put in a command to paste", async () => {
+	const t = await free([], { accounts: true });
+	t.api.createTurn = (async () => ({
+		session: { id: "ses_1; touch x" },
+		turn: { id: "trn_1", jobs: [{ id: "job_1", status: "running" }] },
+	})) as never;
+	t.api.session = async () => {
+		throw new Error("gone");
+	};
+	await t.run("rank", ["--rounds", "1"]).catch(() => {});
+	expect(t.err.join("\n")).toContain("See: hatchlight status <id>");
+});
+
 describe("the preference offered at the end", () => {
 	/** A round, after which the ranking says this. */
 	async function ranked(

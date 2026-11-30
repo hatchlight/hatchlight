@@ -38,7 +38,7 @@ export class ServerError extends Error {
 }
 
 /** The most an answer that says only a few things may take. */
-const SHORT_BYTES = 64 * 1024;
+const SHORT_BYTES = 1024 * 1024;
 
 /** An answer's text, or none when it is too long or takes too long. */
 export async function shortText(
@@ -71,12 +71,13 @@ export async function shortText(
 	}
 }
 
-/**
- * A text without what a terminal acts on or hides: control, direction and
- * zero-width characters. Tabs stay; line ends do not.
- */
+/** What a terminal acts on: control, direction and invisible characters. */
+export const UNSAFE =
+	/[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069\u200b\ufeff]/gu;
+
+/** A text without those, but for tabs; its line ends go too. */
 export const plain = (text: string) =>
-	text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, (c) => (c === "\t" ? c : " "));
+	text.replace(UNSAFE, (c) => (c === "\t" ? c : " "));
 
 /** What a response that is not a success says went wrong. */
 async function refusal(response: Response): Promise<ServerError> {
@@ -87,7 +88,9 @@ async function refusal(response: Response): Promise<ServerError> {
 		// It says nothing that can be read: its status does.
 	}
 	return new ServerError(
-		body?.error ?? `Hatchlight answered ${response.status}`,
+		typeof body?.error === "string"
+			? body.error
+			: `Hatchlight answered ${response.status}`,
 		response.status,
 		body?.code ?? null,
 	);

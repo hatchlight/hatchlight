@@ -4,15 +4,10 @@ import { appEnv, defaultDataDir, readServerInfo } from "@hatchlight/core";
 import {
 	AccountsError,
 	connect,
-	dotenvMention,
 	modeAt,
-	originOf,
 	plain,
-	type RemoteGiven,
-	reasonOf,
 	redact,
 	remoteFetch,
-	remoteGiven,
 	remoteOrigin,
 	running,
 	ServerError,
@@ -313,14 +308,9 @@ async function targetOf(
 	positionals: string[],
 	io: Io,
 ): Promise<Target | number> {
-	const { url, token } = givenTo(command, values, io);
+	const url = values.url as string | undefined;
 	const dataDir =
 		(values["data-dir"] as string | undefined) ?? defaultDataDir();
-	/** What to unset to use this computer, when no option says otherwise. */
-	const unset =
-		url && values.url == null
-			? " HATCHLIGHT_URL is set: unset it to use the Hatchlight on this computer."
-			: "";
 	// Refused before any server is asked anything.
 	const refuse = () => {
 		const { remote } = command;
@@ -328,24 +318,23 @@ async function targetOf(
 			typeof remote === "function" ? remote(positionals, values) : remote;
 		if (typeof why !== "string") return;
 		throw new Error(
-			`\`hatchlight ${name}\` cannot do this on a server with accounts: ${why} Nothing was done.${unset}`,
+			`\`hatchlight ${name}\` cannot do this on a server with accounts: ${why} Nothing was done.`,
 		);
 	};
 
-	if (url) {
+	if (url != null) {
 		if (values["data-dir"] != null) {
 			throw new UsageError(
-				`--data-dir is for the Hatchlight on this computer, and ${unset ? "HATCHLIGHT_URL" : "--url"} names one elsewhere: use one of them.`,
+				"--data-dir is for the Hatchlight on this computer, and --url names one elsewhere: use one of them.",
 			);
 		}
-		if (command.onServer && !unset) {
-			return command.onServer("server", values, io);
-		}
+		if (command.onServer) return command.onServer("server", values, io);
 		refuse();
+		const token = (
+			(values.token as string | undefined) ?? process.env.HATCHLIGHT_TOKEN
+		)?.trim();
 		if (!token) {
-			throw new UsageError(
-				`--url needs a token too: set HATCHLIGHT_TOKEN.${unset}`,
-			);
+			throw new UsageError("--url needs a token too: set HATCHLIGHT_TOKEN.");
 		}
 		const origin = usage(() => remoteOrigin(url, values.insecure === true));
 		const mode = await modeAt(origin, 5000).catch((error) => {
@@ -358,7 +347,7 @@ async function targetOf(
 				`What answers at ${origin} is not a Hatchlight server, or redirects to one: give the server's final address.`,
 			);
 		}
-		if (mode === "demo") throw new AccountsError(origin, mode);
+		if (mode === "demo") throw new AccountsError(mode);
 		if (mode !== "server") {
 			throw new Error(
 				`The Hatchlight at ${origin} has no accounts, so the token was not sent: use it without --url and a token, on its own computer.`,
@@ -372,12 +361,11 @@ async function targetOf(
 			accounts: true,
 		};
 	}
-	if (token) {
-		throw new UsageError(
-			"A token needs the address of its server too, also on this computer: give --url or set HATCHLIGHT_URL; or go on without a token (--token, or HATCHLIGHT_TOKEN).",
-		);
+	// The environment's token is for `hatchlight mcp` then.
+	for (const option of ["token", "insecure"]) {
+		if (values[option] != null && values[option] !== false)
+			throw new UsageError(`--${option} goes with --url.`);
 	}
-	if (values.insecure) throw new UsageError("--insecure goes with --url.");
 
 	if (command.onServer) {
 		const mode = await serverMode(dataDir);
@@ -387,23 +375,15 @@ async function targetOf(
 	if (command.offline) {
 		return { ...local, api: new Api(""), url: "", started: false };
 	}
-	const starts = appEnv(process.env, "MODE");
-	if (starts && starts !== "personal" && !(await readServerInfo(dataDir))) {
-		throw new Error(
-			`HATCHLIGHT_MODE is ${starts}, and no Hatchlight is running here: start it with \`hatchlight\` first.`,
-		);
-	}
-	try {
-		if (command.local) {
-			const here = await running(dataDir);
-			if (!here) {
-				throw new Error(
-					"Hatchlight is not running. Start it with `hatchlight`.",
-				);
-			}
-			return { ...local, api: new Api(here), url: here, started: false };
+	if (command.local) {
+		const here = await running(dataDir);
+		if (!here) {
+			throw new Error("Hatchlight is not running. Start it with `hatchlight`.");
 		}
-		io.status("Connecting to Hatchlight…");
+		return { ...local, api: new Api(here), url: here, started: false };
+	}
+	io.status("Connecting to Hatchlight…");
+	try {
 		const connection = await connect(
 			dataDir,
 			launcher(),
@@ -425,36 +405,6 @@ function usage<T>(work: () => T): T {
 	} catch (error) {
 		throw new UsageError((error as Error).message);
 	}
-}
-
-/** The server and token a command is given. */
-function givenTo(command: Command, values: Values, io: Io): RemoteGiven {
-	// One that uses no server does not mind what the environment names.
-	const env = command.offline ? {} : process.env;
-	const options = values as RemoteGiven;
-	const given = usage(() => remoteGiven(options, env));
-	if (options.url || !given.url) {
-		// The two in the environment belong together: one is not for another.
-		if (
-			given.token &&
-			!options.token &&
-			env.HATCHLIGHT_URL &&
-			originOf(env.HATCHLIGHT_URL) !== originOf(`${options.url}`)
-		) {
-			throw new UsageError(
-				"HATCHLIGHT_TOKEN goes with HATCHLIGHT_URL, which is another server: give this one's token too.",
-			);
-		}
-		return given;
-	}
-	// With a token it was refused before. Without one nothing can be done there: an address this folder may
-	// have set is no reason to stop working here.
-	const found = dotenvMention(["HATCHLIGHT_URL"]);
-	if (!found?.name) return given;
-	io.err(
-		`HATCHLIGHT_URL is not used: ${found.file} in this folder mentions it, and there is no token. Using the Hatchlight on this computer.`,
-	);
-	return {};
 }
 
 /** Runs a command such as `hatchlight generate`; returns the exit code. */
@@ -507,7 +457,9 @@ export async function runCommand(
 			dataDir: target.dataDir,
 			startedServer: target.started,
 			accounts: target.accounts,
-			again: values.url ? ` --url ${target.url}` : "",
+			again: target.accounts
+				? ` --url ${target.url}${values.insecure ? " --insecure" : ""}`
+				: "",
 			pollMs: times.pollMs,
 			stopMs: times.stopMs,
 		});
@@ -524,7 +476,7 @@ export async function runCommand(
 			io.err((accounts && tokenProblem(error, accounts)) || error.message);
 			return EXIT.failed;
 		}
-		io.err(reasonOf(error));
+		io.err(`${(error as Error).message ?? error}`);
 		return EXIT.failed;
 	}
 }

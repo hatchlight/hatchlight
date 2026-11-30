@@ -11,6 +11,7 @@ import {
 	jsonLine,
 	lines,
 	pause,
+	typed,
 	UsageError,
 	type Values,
 } from "./command";
@@ -122,7 +123,7 @@ async function report(
 	sessionId: string,
 	output: string | null,
 	values: Values,
-	{ api, io }: Context,
+	{ api, io, accounts }: Context,
 ): Promise<boolean> {
 	const turn = (await api.session(sessionId)).turns.find(
 		(t) => t.id === turnId,
@@ -137,7 +138,7 @@ async function report(
 	if (output) {
 		// A picture that cannot be saved does not end the conversation.
 		try {
-			for (const path of await save(api, made, output, false)) {
+			for (const path of await save(api, made, output, false, accounts)) {
 				io.err(`  saved ${path}`);
 			}
 		} catch (error) {
@@ -237,7 +238,7 @@ ${COMMON_HELP}`,
 				const code = await ask(text);
 				if (sessionId && !values.json) {
 					io.err(
-						`Go on with: hatchlight chat --session ${sessionId}${context.again ?? ""}`,
+						`Go on with: hatchlight chat --session ${typed(sessionId)}${context.again ?? ""}`,
 					);
 				}
 				return code;
@@ -252,7 +253,7 @@ ${COMMON_HELP}`,
 			}
 			if (sessionId)
 				io.err(
-					`Go on later with: hatchlight chat --session ${sessionId}${context.again ?? ""}`,
+					`Go on later with: hatchlight chat --session ${typed(sessionId)}${context.again ?? ""}`,
 				);
 			return EXIT.ok;
 		},

@@ -44,6 +44,7 @@ import {
 	json,
 	jsonLine,
 	table,
+	typed,
 	UsageError,
 	type Values,
 } from "./command";
@@ -70,16 +71,30 @@ const EXTENSIONS: Record<string, string> = {
 	"image/webp": ".webp",
 	"image/gif": ".gif",
 	"image/bmp": ".bmp",
-	"image/avif": ".avif",
-	"image/svg+xml": ".svg",
 	"video/mp4": ".mp4",
 	"video/webm": ".webm",
 };
 
-/** The file name extension for a type, such as ".png". */
-export function extension(mime: string): string {
-	const type = mime.split(";")[0]?.trim() ?? "";
-	return Object.hasOwn(EXTENSIONS, type) ? `${EXTENSIONS[type]}` : ".bin";
+/** Other pictures and videos, by the second part of their types. */
+const PICTURES = new Set(
+	"apng avif heic heif jpg jxl svg tiff matroska mov ogg quicktime x-matroska".split(
+		" ",
+	),
+);
+
+/**
+ * The file name extension for a type, such as ".png". A server elsewhere
+ * chooses only among those known, so no file becomes a program.
+ */
+export function extension(mime: string, elsewhere = false): string {
+	if (Object.hasOwn(EXTENSIONS, mime)) return EXTENSIONS[mime] as string;
+	const [kind, named = ""] = (mime.split(/[;+]/)[0] ?? "").split("/");
+	const lower = named.trim().toLowerCase();
+	const known = elsewhere
+		? /^(image|video)$/i.test(kind ?? "") &&
+			(PICTURES.has(lower) || `${kind}/${lower}`.toLowerCase() in EXTENSIONS)
+		: /^[a-z0-9.+-]+$/.test(lower);
+	return known ? `.${named.trim()}` : ".bin";
 }
 
 async function isDirectory(path: string): Promise<boolean> {
@@ -111,6 +126,8 @@ export async function save(
 	ids: string[],
 	target: string,
 	force: boolean,
+	/** The server is not the person's own: what it says names no program. */
+	elsewhere = false,
 ): Promise<string[]> {
 	const asFolder = !(await namesFile(target));
 	if (!asFolder && ids.length > 1) throw manyToFile(target);
@@ -125,7 +142,9 @@ export async function save(
 		// The name of a file here is not for a server to choose.
 		if (!ASSET_ID.test(id)) throw new Error("Not a picture's id.");
 		const { data, mime } = await api.asset(id);
-		const path = asFolder ? join(target, `${id}${extension(mime)}`) : target;
+		const path = asFolder
+			? join(target, `${id}${extension(mime, elsewhere)}`)
+			: target;
 		if (!asFolder) await mkdir(resolve(path, ".."), { recursive: true });
 		try {
 			await writeFile(path, data, { flag: force ? "w" : "wx" });
@@ -316,7 +335,7 @@ async function make(
 	input: GenerateInput,
 	models: ModelSpec[],
 	values: Values,
-	{ api, io, startedServer, pollMs = 500, again = "" }: Context,
+	{ api, io, startedServer, accounts, pollMs = 500, again = "" }: Context,
 ): Promise<number> {
 	const wait = values.wait !== false;
 	if (!wait && startedServer) {
@@ -422,7 +441,13 @@ async function make(
 		let notSaved: string | null = null;
 		if (output && made.length > 0) {
 			try {
-				const paths = await save(api, made, output, values.force === true);
+				const paths = await save(
+					api,
+					made,
+					output,
+					values.force === true,
+					accounts,
+				);
 				for (const [i, asset] of made.entries()) {
 					saved.set(asset, paths[i] as string);
 				}
@@ -462,21 +487,21 @@ async function make(
 		}
 
 		if (notSaved) {
-			io.err(`Not saved: ${notSaved} Save it with \`hatchlight get\`.`);
+			io.err(`Not saved: ${notSaved} Save it with \`hatchlight get${again}\`.`);
 			return EXIT.failed;
 		}
 		if (io.signal.aborted) {
 			io.err(
 				startedServer
 					? "Stopped. The server started for this command stops too, and what was not done with it."
-					: `Stopped waiting; it goes on. See how it stands with: hatchlight status ${session.id}${again}`,
+					: `Stopped waiting; it goes on. See how it stands with: hatchlight status ${typed(session.id)}${again}`,
 			);
 			return EXIT.interrupted;
 		}
 		if (!wait) {
 			if (!values.json) {
 				io.err(
-					`Started. See how it stands with: hatchlight status ${session.id}${again}`,
+					`Started. See how it stands with: hatchlight status ${typed(session.id)}${again}`,
 				);
 			}
 			return EXIT.ok;
@@ -1026,7 +1051,7 @@ ${COMMON_HELP}`,
 			force: { type: "boolean", default: false },
 		},
 		remote: true,
-		async run(values, positionals, { api, io }) {
+		async run(values, positionals, { api, io, accounts }) {
 			if (positionals.length === 0) {
 				throw new UsageError("Give the id of a picture or video (ast_…).");
 			}
@@ -1035,7 +1060,13 @@ ${COMMON_HELP}`,
 				typeof values.output === "string"
 					? resolve(io.cwd, values.output)
 					: `${io.cwd}/`;
-			const paths = await save(api, ids, target, values.force === true);
+			const paths = await save(
+				api,
+				ids,
+				target,
+				values.force === true,
+				accounts,
+			);
 			if (values.json) {
 				json(
 					io,
@@ -1078,7 +1109,7 @@ Runs a job that failed or was stopped again. Job ids are in
 ${COMMON_HELP}`,
 		options: { "allow-paid": { type: "boolean", default: false } },
 		remote: true,
-		async run(values, [job], { api, io, startedServer, accounts }) {
+		async run(values, [job], { api, io, startedServer, accounts, again = "" }) {
 			const jobId = id(job, ID, "a job id");
 			if (accounts && values["allow-paid"] !== true) {
 				throw new UsageError(
@@ -1096,7 +1127,7 @@ ${COMMON_HELP}`,
 				// A server may take it and refuse to pay only once it runs.
 				io.err(
 					accounts
-						? `Asked the server to run ${jobId} again: see its session with \`hatchlight status\`.`
+						? `Asked the server to run ${jobId} again: see its session with: hatchlight status <session>${again}`
 						: `Running ${jobId} again.`,
 				);
 			}

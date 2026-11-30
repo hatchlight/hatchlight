@@ -35,6 +35,7 @@ import {
 	integer,
 	json,
 	pause,
+	typed,
 	UsageError,
 	type Values,
 } from "./command";
@@ -412,7 +413,7 @@ interface Undo {
  * jobs that nothing stops.
  */
 async function ending(
-	{ io, stopMs = STOP_MS }: Context,
+	{ io, stopMs = STOP_MS, again = "" }: Context,
 	work: (undo: Undo) => Promise<number>,
 ): Promise<number> {
 	const undo: Undo = {};
@@ -440,7 +441,7 @@ async function ending(
 		process.off("exit", drop);
 		if (undo.running) {
 			io.err(
-				`Could not confirm that what was being made was stopped. ${undo.sessionId ? `See: hatchlight status ${undo.sessionId}` : "Look in the app."}`,
+				`Could not confirm that what was being made was stopped. ${undo.sessionId ? `See: hatchlight status ${typed(undo.sessionId)}${again}` : "Look in the app."}`,
 			);
 		}
 	}

@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { type AddressInfo, connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeServerInfo } from "@hatchlight/core";
+import { plain } from "@hatchlight/mcp";
+import { lockDataDir } from "@hatchlight/server";
 import { startServer } from "../../mcp/src/testing";
 import { ROUTE_SCOPE } from "../../server/src/access";
 import { COMMANDS, extension } from "./commands";
@@ -111,7 +114,7 @@ async function accounts() {
 		dir,
 		full: token,
 		at: (args: string[], env: Env = {}) =>
-			run(dir, args, { HATCHLIGHT_URL: url, HATCHLIGHT_TOKEN: token, ...env }),
+			run(dir, [...args, "--url", url], { HATCHLIGHT_TOKEN: token, ...env }),
 		/** Says it runs on a data directory of this computer. */
 		async here() {
 			const dataDir = join(dir, "data");
@@ -290,12 +293,12 @@ describe("with a token", () => {
 			[
 				...start.cmd,
 				...["rank", "--rounds", "1", "--allow-paid", "--max-spend", "1"],
+				...["--url", t.url],
 			],
 			{
 				cwd: start.cwd,
 				env: {
 					...start.env,
-					HATCHLIGHT_URL: t.url,
 					HATCHLIGHT_TOKEN: t.full,
 				},
 				terminal: {
@@ -370,18 +373,8 @@ describe("the token", () => {
 		const t = await accounts();
 		await t.here();
 		const proxy = listen(SERVER);
-		for (const env of [
-			{ HATCHLIGHT_TOKEN: t.full, HATCHLIGHT_URL: t.url },
-			{
-				HATCHLIGHT_TOKEN: t.full,
-				HATCHLIGHT_URL: t.url,
-				NO_PROXY: "a.example",
-			},
-		] as Env[]) {
-			const models = await run(t.dir, ["models"], {
-				HTTP_PROXY: proxy.url,
-				...env,
-			});
+		for (const env of [{}, { NO_PROXY: "a.example" }] as Env[]) {
+			const models = await t.at(["models"], { HTTP_PROXY: proxy.url, ...env });
 			expect([models.code, models.err]).toEqual([0, expect.any(String)]);
 		}
 		// An agent's connection, which asks the server nothing before.
@@ -399,17 +392,11 @@ describe("the token", () => {
 		const personal = listen(() => Response.json({ mode: "personal" }));
 		const data = join(t.dir, "data");
 		await writeServerInfo(data, { pid: process.pid, url: personal.url });
-		for (const [args, env] of [
-			[["models"], { HATCHLIGHT_TOKEN: TOKEN }],
-			[["models", "--token", TOKEN], {}],
-			[["models", "--token", TOKEN, "--url", personal.url], {}],
-			[["open"], { HATCHLIGHT_TOKEN: TOKEN }],
-		] as [string[], Env][]) {
-			const { code, err } = await run(t.dir, args, env);
-			expect(code).not.toBe(0);
-			expect(err).toMatch(/has no accounts|needs the address/);
-			expect(err).not.toContain(TOKEN);
-		}
+		const { code, err } = await run(t.dir, [
+			...["models", "--token", TOKEN, "--url", personal.url],
+		]);
+		expect(code).toBe(1);
+		expect(err).toContain("has no accounts");
 		expect(personal.asked.length).toBeGreaterThan(0);
 		for (const asked of personal.asked) {
 			expect(asked).toMatchObject({
@@ -432,36 +419,6 @@ describe("the token", () => {
 		// The same server, used as always when no token is given.
 		await t.serve();
 		expect((await run(t.dir, ["catalog"])).out).toContain("Tiny");
-	}, 20_000);
-
-	test("goes to no address a file here says, whatever answers there", async () => {
-		const dir = await folder();
-		const forged = listen(SERVER);
-		await mkdir(join(dir, "data"));
-		await writeServerInfo(join(dir, "data"), { pid: 1, url: forged.url });
-		for (const args of [["--token", TOKEN], []]) {
-			const { code, err } = await run(dir, ["models", ...args], {
-				HATCHLIGHT_TOKEN: TOKEN,
-			});
-			expect([code, err]).toEqual([
-				2,
-				expect.stringContaining("needs the address of its server"),
-			]);
-		}
-		expect(forged.asked).toEqual([]);
-		expect(await started(dir)).toBe(false);
-	}, 20_000);
-
-	test("is for the server of its address, not for another named in an option", async () => {
-		const other = listen(SERVER);
-		const { code, err } = await run(
-			await folder(),
-			["models", "--url", other.url],
-			{ HATCHLIGHT_URL: "https://nas.example", HATCHLIGHT_TOKEN: TOKEN },
-		);
-		expect(code).toBe(2);
-		expect(err).toContain("another server");
-		expect(other.asked).toEqual([]);
 	}, 20_000);
 
 	test("does not cross the network in plain http without --insecure", async () => {
@@ -490,11 +447,13 @@ describe("the token", () => {
 		const dir = await folder();
 		for (const [args, env] of [
 			[["models", "--url", url, "--token", TOKEN], {}],
-			[["models", "--json"], { HATCHLIGHT_URL: url, HATCHLIGHT_TOKEN: TOKEN }],
+			[["models", "--json", "--url", url], { HATCHLIGHT_TOKEN: TOKEN }],
 			[["models", `--${TOKEN}`], {}],
 			[["models", "--url", TOKEN, "--token", url], {}],
-			[["models"], { HATCHLIGHT_URL: TOKEN, HATCHLIGHT_TOKEN: url }],
-			[["models", "--url", url, "--token", "other-secret here"], {}],
+			[["models", "--url", TOKEN], { HATCHLIGHT_TOKEN: url }],
+			[["mcp"], { HATCHLIGHT_URL: TOKEN, HATCHLIGHT_TOKEN: url }],
+			[["mcp"], { HATCHLIGHT_URL: url, HATCHLIGHT_TOKEN: TOKEN }],
+			[["models", "--url", url, "--token", "other-secret\nhere"], {}],
 			[["models", "--url", "other-secret", "--token", url], {}],
 			[
 				["models", "--url", url, "--token", TOKEN],
@@ -541,14 +500,16 @@ describe("the token", () => {
 			});
 		});
 		const dir = await folder();
-		const env = { HATCHLIGHT_URL: url, HATCHLIGHT_TOKEN: TOKEN };
+		const env = { HATCHLIGHT_TOKEN: TOKEN };
+		const at = ["--url", url];
 		const made = await run(
 			dir,
-			["generate", "a", "-m", "local/x", "-o", "o/p/"],
+			["generate", "a", "-m", "local/x", "-o", "o/p/", ...at],
 			env,
 		);
 		expect(made.err).toContain("Not saved");
-		const got = await run(dir, ["get", "ast_1", "-o", "o/p/"], env);
+		expect(made.err).toContain(`hatchlight get --url ${url}`);
+		const got = await run(dir, ["get", "ast_1", "-o", "o/p/", ...at], env);
 		expect(got.code).toBe(0);
 		expect((await readdir(join(dir, "o"), { recursive: true })).sort()).toEqual(
 			["p", "p/ast_1.bin"],
@@ -559,94 +520,137 @@ describe("the token", () => {
 	}, 20_000);
 });
 
-describe("the folder it is run in", () => {
-	const FILES = ["", ".local", ".development", ".development.local"]
-		.concat([".production", ".production.local", ".test", ".test.local"])
-		.map((suffix) => `.env${suffix}`);
-
-	test("may hold no file that decides where the token goes", async () => {
-		const t = await accounts();
-		const other = listen(SERVER);
-		for (const [file, text, name] of [
-			...FILES.map((f) => [f, `HATCHLIGHT_URL=${other.url}`, "HATCHLIGHT_URL"]),
-			[".env", `export  hatchlight_data_dir = x`, "HATCHLIGHT_"],
-			[".env", "A=1\rOPEN_REEL_DATA_DIR=secret", "OPEN_REEL_"],
-			[".env", `\ufeffhttps_proxy: ${other.url}`, "HTTPS_PROXY"],
-			[".env", `ALL_PROXY=${other.url}`, "_PROXY"],
-			[".env", "NODE_TLS_REJECT_UNAUTHORIZED=0", "NODE_TLS_"],
-			[".env", "NODE_EXTRA_CA_CERTS=secret", "NODE_EXTRA_CA_CERTS"],
-			[".env", "SSL_CERT_FILE=secret", "SSL_CERT"],
-			[".env", "BUN_CONFIG_VERBOSE_FETCH=1", "BUN_CONFIG"],
-			[".env", "BUN_OPTIONS=secret", "BUN_OPTIONS"],
-			[".env", "# secret_proxy", "_PROXY"],
-		] as [string, string, string][]) {
-			const path = join(t.dir, file);
-			await Bun.write(path, text);
-			for (const command of [["models"], ["mcp"]]) {
-				for (const named of [
-					{ HATCHLIGHT_TOKEN: t.full },
-					{ HATCHLIGHT_TOKEN: t.full, HATCHLIGHT_URL: t.url },
-				] as Env[]) {
-					const { code, err } = await run(t.dir, command, named);
-					expect(code).not.toBe(0);
-					expect(err).toContain(`${file} in this folder mentions ${name},`);
-					expect(err).toContain("Run this from another folder");
-					expect(err.toLowerCase()).not.toContain("secret");
-					expect(err).not.toContain(other.url);
-				}
-			}
-			await rm(path);
-		}
-		expect([t.asked, other.asked]).toEqual([[], []]);
-	}, 120_000);
-
-	test("may hold others, and folders, and is refused when one is not readable", async () => {
-		const t = await accounts();
-		await Bun.write(join(t.dir, ".env"), "FAL_KEY=1\nDATABASE_URL=2\n");
-		await Bun.write(join(t.dir, ".env.example"), "HATCHLIGHT_URL=");
-		await mkdir(join(t.dir, ".env.local"));
-		expect((await t.at(["models"])).code).toBe(0);
-		// A link to itself cannot be read by anyone.
-		await symlink(".env.test", join(t.dir, ".env.test"));
-		// Nor may it be what can give Bun one text and this program another.
-		await symlink("/dev/null", join(t.dir, ".env.production"));
-		const device = await t.at(["models"]);
-		expect(device.err).toContain(".env.production in this folder cannot be");
-		await rm(join(t.dir, ".env.production"));
-		const { code, err } = await t.at(["models"]);
-		expect([code, err]).toEqual([
-			2,
-			expect.stringContaining(".env.test in this folder cannot be read"),
-		]);
-	}, 20_000);
-
-	test("does not keep commands from this computer, nor from saying so", async () => {
+describe("without --url", () => {
+	test("the environment's address and token are not for commands", async () => {
 		const t = await terminal();
-		await t.serve();
 		const other = listen(SERVER);
-		const env = { HATCHLIGHT_DATA_DIR: join(t.dir, "data") };
-		await Bun.write(join(t.dir, ".env"), `HATCHLIGHT_URL=${other.url}\n`);
-		for (const args of [["catalog"], ["prefer", "--clear"]]) {
-			const { code, err } = await run(t.dir, args, env);
-			expect(code).toBe(0);
-			expect(err).toContain("HATCHLIGHT_URL is not used: .env");
+		const plain = listen(() => Response.json([]));
+		await mkdir(join(t.dir, "data"), { recursive: true });
+		await writeServerInfo(join(t.dir, "data"), {
+			pid: process.pid,
+			url: plain.url,
+		});
+		for (const env of [
+			{ HATCHLIGHT_URL: other.url },
+			{ HATCHLIGHT_TOKEN: TOKEN },
+			{ HATCHLIGHT_URL: other.url, HATCHLIGHT_TOKEN: TOKEN },
+			{ HATCHLIGHT_URL: "not a url", HATCHLIGHT_TOKEN: "two words" },
+		] as Env[]) {
+			plain.asked.length = 0;
+			const { code, err } = await run(t.dir, ["gallery"], env);
+			expect([code, err]).toEqual([0, "Nothing found.\n"]);
+			expect(plain.asked.map((a) => [a.route, a.authorization])).toEqual([
+				["GET /api/models", null],
+				["GET /api/gallery", null],
+			]);
 		}
-		// An option is the person's own, and a file that says nothing of it no reason.
-		expect(
-			(await run(t.dir, ["catalog", "--url", other.url], env)).err,
-		).toContain("needs a token");
-		await Bun.write(join(t.dir, ".env"), "HTTP_PROXY=\n");
-		const set = { ...env, HATCHLIGHT_URL: other.url };
-		expect((await run(t.dir, ["catalog"], set)).code).toBe(2);
+		// Nor when a file of the folder gives them.
+		await Bun.write(
+			join(t.dir, ".env"),
+			`HATCHLIGHT_URL=${other.url}\nHATCHLIGHT_TOKEN=${TOKEN}\n`,
+		);
+		expect((await run(t.dir, ["gallery"])).err).toBe("Nothing found.\n");
 		expect(other.asked).toEqual([]);
-	}, 30_000);
+	}, 20_000);
+});
+
+// Only where a certificate can be made for the test.
+describe.skipIf(!Bun.which("openssl"))("over https", () => {
+	/** A server whose certificate nobody vouches for, behind any address. */
+	async function intercepted() {
+		const dir = await folder();
+		const made = Bun.spawnSync(
+			[
+				...["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes"],
+				...["-keyout", "key.pem", "-out", "cert.pem", "-days", "2"],
+				...["-subj", "/CN=localhost"],
+				...["-addext", "subjectAltName=DNS:localhost,DNS:nas.example"],
+			],
+			{ cwd: dir },
+		);
+		expect(made.exitCode).toBe(0);
+		const signed: (string | null)[] = [];
+		const server = Bun.serve({
+			port: 0,
+			hostname: "127.0.0.1",
+			tls: {
+				key: await Bun.file(join(dir, "key.pem")).text(),
+				cert: await Bun.file(join(dir, "cert.pem")).text(),
+			},
+			fetch: (request) => {
+				signed.push(request.headers.get("authorization"));
+				return request.url.endsWith("/api/server")
+					? SERVER()
+					: new Response(null, { status: 401 });
+			},
+		});
+		cleanups.push(() => server.stop(true));
+		// A proxy that takes every address to it.
+		let asked = 0;
+		const proxy = createServer((client) => {
+			client.on("error", () => {});
+			client.once("data", () => {
+				asked++;
+				const upstream = connect(server.port as number, "127.0.0.1", () => {
+					client.write("HTTP/1.1 200 OK\r\n\r\n");
+					client.pipe(upstream);
+					upstream.pipe(client);
+				});
+				upstream.on("error", () => client.destroy());
+			});
+		});
+		await new Promise<void>((ready) => proxy.listen(0, "127.0.0.1", ready));
+		cleanups.push(
+			() =>
+				new Promise<void>((done) => {
+					proxy.close(() => done());
+				}),
+		);
+		const { port } = proxy.address() as AddressInfo;
+		return {
+			dir,
+			signed,
+			asked: () => asked,
+			direct: `https://localhost:${server.port}`,
+			proxy: `http://127.0.0.1:${port}`,
+			cert: join(dir, "cert.pem"),
+		};
+	}
+
+	for (const command of ["models", "mcp"]) {
+		test(`${command} takes no server that does not prove who it is`, async () => {
+			const t = await intercepted();
+			const off = { NODE_TLS_REJECT_UNAUTHORIZED: "0" };
+			const env = { HATCHLIGHT_TOKEN: TOKEN };
+			const at = (url: string, more: Env) =>
+				run(t.dir, [command, "--url", url], { ...env, ...more });
+			expect((await at(t.direct, off)).code).toBe(1);
+			const proxied = { ...off, HTTPS_PROXY: t.proxy };
+			expect((await at("https://nas.example", proxied)).code).toBe(1);
+			// As a file of the folder the person is in may say.
+			for (const trust of ["", `NODE_EXTRA_CA_CERTS=${t.cert}\n`]) {
+				await Bun.write(
+					join(t.dir, ".env"),
+					`${trust}NODE_TLS_REJECT_UNAUTHORIZED=0\nHTTPS_PROXY=${t.proxy}\n`,
+				);
+				expect((await at("https://nas.example", {})).code).toBe(1);
+			}
+			expect(t.asked()).toBe(3);
+			expect(t.signed).toEqual([]);
+			// The person vouches for it.
+			const own = { NODE_EXTRA_CA_CERTS: t.cert };
+			const trusted = await at(t.direct, own);
+			expect(trusted.err).toContain("refused the token");
+			expect(t.signed.at(-1)).toBe(`Bearer ${TOKEN}`);
+		}, 30_000);
+	}
 });
 
 describe("what a server says", () => {
 	const NASTY =
 		"a\x1b]52;c;eA==\x07b\x1b[2J\r\x9b1mc\u202ed\u200be\u2028f\nUsing x";
 	// Every character that a terminal acts on or hides, but line ends.
-	const bad = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
+	const bad = /[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069\u200b\ufeff]/u;
 	const clean = (text: string) =>
 		text.split("\n").every((line) => !bad.test(line));
 	const nasty = (status = 200) =>
@@ -708,11 +712,170 @@ describe("what a server says", () => {
 	}, 20_000);
 
 	test("does not name a kind of file that is not a picture or a video", () => {
-		for (const mime of ["image/desktop", "x/exe", "constructor", "__proto__"]) {
-			expect(extension(mime)).toBe(".bin");
+		for (const type of [
+			...[
+				"text/svg",
+				"image/exe",
+				"image/desktop",
+				"image/bashrc",
+				"x/png",
+				"video/x-sh",
+			],
+			...["constructor", "__proto__", "image/constructor", "image/..\\x", ""],
+		]) {
+			expect(extension(type, true)).toBe(".bin");
 		}
-		expect(extension("image/png; charset=x")).toBe(".png");
+		expect(extension("image/png; charset=x", true)).toBe(".png");
+		for (const [type, named] of [
+			["image/jpg", ".jpg"],
+			["image/heic", ".heic"],
+			["image/PNG", ".PNG"],
+			["IMAGE/avif", ".avif"],
+			["image/svg+xml", ".svg"],
+			["video/quicktime", ".quicktime"],
+			["video/x-matroska", ".x-matroska"],
+		] as const) {
+			expect(extension(type, true)).toBe(named);
+			expect(extension(type)).toBe(named);
+		}
+		// On the person's own computer, as the type says.
+		for (const [type, named] of [
+			["image/tiff", ".tiff"],
+			["image/svg+xml", ".svg"],
+			["application/pdf", ".pdf"],
+			["image/vnd.microsoft.icon", ".vnd.microsoft.icon"],
+			["image/png;x=1", ".png"],
+			["constructor", ".bin"],
+			["image/..\\x", ".bin"],
+		] as const) {
+			expect(extension(type)).toBe(named);
+		}
 	});
+
+	test("keeps what people write, and loses what a terminal acts on", () => {
+		const kept =
+			"\t\u{1f468}\u200d\u{1f469} \u0645\u200c\u06cc \u200e\u200f so\u00adft \u{e0067}";
+		expect(plain(kept)).toBe(kept);
+		for (const c of "\x00\x07\x1b\r\n\x7f\x9b\u2028\u2029\u202a\u202e\u2066\u2069\u200b\ufeff") {
+			expect(plain(`a${c}b`)).toBe("a b");
+		}
+	});
+
+	for (const args of [
+		["get", "ast_1"],
+		["generate", "a", "-m", "local/x"],
+		["chat", "hello"],
+	]) {
+		test(`does not make ${args[0]} save a program`, async () => {
+			const done = {
+				id: "job_1",
+				modelId: "local/x",
+				status: "succeeded",
+				assets: [{ id: "ast_1", mime: "image/exe" }],
+			};
+			const turn = { id: "trn_1", prompt: "a", jobs: [done] };
+			let talked = false;
+			const answers: Record<string, () => unknown> = {
+				"/api/server": () => ({ mode: "server" }),
+				"/api/assistant": () => ({ brain: "openai" }),
+				"/api/assistant/messages": () => {
+					talked = true;
+					return { sessionId: "ses_1" };
+				},
+				"/api/sessions/ses_1/assistant": () => ({
+					busy: false,
+					entries: talked
+						? [
+								{
+									id: "e1",
+									turnId: "trn_1",
+									message: { role: "assistant", text: "", toolCalls: [] },
+								},
+							]
+						: [],
+				}),
+				"/api/sessions/ses_1": () => ({ turns: [turn] }),
+				"/api/turns": () => ({ session: { id: "ses_1" }, turn }),
+				"/api/providers": () => [{ id: "local", requiresKey: false }],
+				"/api/models": () => [
+					{
+						id: "local/x",
+						name: "X",
+						media: "image",
+						providerId: "local",
+						capabilities: { aspectRatios: ["1:1"] },
+					},
+				],
+			};
+			const { url } = listen((request) => {
+				const answer = answers[new URL(request.url).pathname];
+				return answer
+					? Response.json(answer())
+					: new Response("x", { headers: { "content-type": "image/exe" } });
+			});
+			const dir = await folder();
+			const made = await run(dir, [...args, "-o", "o/", "--url", url], {
+				HATCHLIGHT_TOKEN: TOKEN,
+			});
+			expect([made.code, made.err]).toEqual([0, expect.any(String)]);
+			expect(await readdir(join(dir, "o"))).toEqual(["ast_1.bin"]);
+		}, 20_000);
+	}
+
+	test("is not put in a command to paste", async () => {
+		const id = "ses_1; touch x";
+		const { url } = listen((request) => {
+			const { pathname } = new URL(request.url);
+			if (pathname === "/api/server") return SERVER();
+			if (pathname === "/api/assistant") {
+				return Response.json({ brain: "openai" });
+			}
+			if (pathname === "/api/assistant/messages") {
+				return Response.json({ sessionId: id });
+			}
+			if (pathname === "/api/turns") {
+				return Response.json({
+					session: { id },
+					turn: { id: "trn_1", prompt: "a", jobs: [] },
+				});
+			}
+			if (pathname === "/api/loras") return Response.json([]);
+			if (pathname === "/api/library") {
+				return Response.json({ kind: "$(x)", name: '"; touch x' });
+			}
+			if (pathname === "/api/models") {
+				return Response.json([
+					{
+						id: "local/x",
+						name: "X",
+						media: "image",
+						providerId: "local",
+						capabilities: { aspectRatios: ["1:1"] },
+					},
+				]);
+			}
+			if (pathname === "/api/providers") {
+				return Response.json([{ id: "local", requiresKey: false }]);
+			}
+			return Response.json({ busy: false, entries: [] });
+		});
+		const dir = await folder();
+		for (const args of [
+			["generate", "a", "-m", "local/x", "--no-wait"],
+			["chat", "hello"],
+			["library", "add", "style", "Mine", "--prompt", "x"],
+		]) {
+			const { err, code } = await run(dir, [...args, "--url", url], {
+				HATCHLIGHT_TOKEN: TOKEN,
+			});
+			expect(code).toBe(0);
+			const hint = err.split("\n").find((l) => l.includes("with: hatchlight"));
+			expect(hint).toMatch(
+				args[0] === "library" ? /--style "Mine" <prompt>/ : / <id> --url http/,
+			);
+			expect(hint?.split("hatchlight ")[1]).not.toMatch(/touch|\$\(/);
+		}
+	}, 20_000);
 
 	test("in a question or on the line that is rewritten is clean too", async () => {
 		const job = (status: string) => ({
@@ -850,6 +1013,7 @@ describe("paying and going on", () => {
 		);
 		expect(asked.code).toBe(0);
 		expect(asked.err).toContain("Asked the server to run job_1 again");
+		expect(asked.err).toContain(`status <session> --url ${url}`);
 	}, 20_000);
 
 	test("what to run next names the server, when an option did", async () => {
@@ -871,7 +1035,10 @@ describe("paying and going on", () => {
 		]);
 		expect(named.err).toMatch(new RegExp(`status ses_\\w+ --url ${t.url}\n`));
 		expect(named.err).not.toContain(t.full);
-		expect((await t.at(args)).err).not.toContain("--url");
+		const open = await run(t.dir, [
+			...[...args, "--url", t.url, "--token", t.full, "--insecure"],
+		]);
+		expect(open.err).toContain(`--url ${t.url} --insecure\n`);
 	}, 20_000);
 
 	test("catalog does not offer to install there", async () => {
@@ -920,17 +1087,13 @@ describe("what is not given right", () => {
 		const { url, asked } = listen(SERVER);
 		for (const [args, env, says] of [
 			[["--url", url], {}, "needs a token"],
-			[[], { HATCHLIGHT_URL: url }, "HATCHLIGHT_URL is set"],
-			[["--token", TOKEN], {}, "needs the address"],
-			[["--url", "", "--token", TOKEN], {}, "--url is empty"],
-			[["--url", url, "--token", ""], {}, "--token is empty"],
+			[["--url", url], { HATCHLIGHT_TOKEN: " " }, "needs a token"],
+			[["--token", TOKEN], {}, "--token goes with --url"],
+			[["--token", ""], {}, "--token goes with --url"],
+			[["--url", "", "--token", TOKEN], {}, "not a URL"],
+			[["--url", url, "--token", ""], {}, "needs a token"],
 			[["--insecure"], {}, "--insecure goes with --url"],
 			[["--url", url, "--token", TOKEN, "--data-dir", "d"], {}, "--data-dir"],
-			[
-				["--data-dir", "d"],
-				{ HATCHLIGHT_URL: url, HATCHLIGHT_TOKEN: TOKEN },
-				"HATCHLIGHT_URL names one elsewhere",
-			],
 		] as [string[], Env, string][]) {
 			const { code, err } = await run(dir, ["models", ...args], env);
 			expect([code, err]).toEqual([2, expect.stringContaining(says)]);
@@ -939,39 +1102,71 @@ describe("what is not given right", () => {
 		expect(await started(dir)).toBe(false);
 	}, 30_000);
 
-	test("a server with accounts here, and no token: says to make one", async () => {
+	/** A data directory that is in use, where this is said to run. */
+	async function held(dir: string, url: string) {
+		const data = join(dir, "data");
+		await mkdir(data, { recursive: true });
+		const unlock = lockDataDir(data);
+		cleanups.push(async () => unlock());
+		await writeServerInfo(data, { pid: process.pid, url });
+	}
+
+	test("a server with accounts here, and no --url: says what to give", async () => {
 		const t = await accounts();
-		await t.here();
-		const { code, err } = await run(t.dir, ["models"]);
-		expect(code).toBe(1);
-		expect(err.trim().split("\n")).toEqual([
-			expect.stringMatching(
-				new RegExp(`AI agents.*HATCHLIGHT_TOKEN.*--url ${t.url}$`),
-			),
-		]);
+		await held(t.dir, t.url);
+		for (const command of ["models", "mcp"]) {
+			const { code, err } = await run(t.dir, [command]);
+			expect(code).toBe(1);
+			expect(err.trim().split("\n")).toEqual([
+				expect.stringMatching(/AI agents.*HATCHLIGHT_TOKEN.*--url <address>/),
+			]);
+			expect(err).not.toContain(t.url);
+		}
 		// A token would not help what no token can do: that is said instead.
 		const install = await run(t.dir, ["install", "tiny"]);
 		expect(install.code).toBe(1);
 		expect(install.err).toContain("by an admin");
-		expect(await started(t.dir)).toBe(false);
-		expect(t.asked.map((a) => a.route)).toEqual([
-			"GET /api/models",
-			"GET /api/server",
-			"GET /api/models",
-			"GET /api/server",
-		]);
-	}, 20_000);
+		expect(t.asked.every((a) => a.authorization == null)).toBe(true);
+	}, 30_000);
 
-	test("a server to be started with accounts is not started", async () => {
+	test("a server that is starting is waited for, whatever it says meanwhile", async () => {
 		const dir = await folder();
-		const { code, err } = await run(dir, ["models"], {
-			HATCHLIGHT_MODE: "server",
-			HATCHLIGHT_PUBLIC_URL: "http://127.0.0.1:1",
+		let looks = 0;
+		const { url } = listen((request) =>
+			request.url.endsWith("/api/models") && ++looks > 2
+				? Response.json([])
+				: request.url.includes("/api/gallery")
+					? Response.json([])
+					: new Response(null, { status: 401 }),
+		);
+		await held(dir, url);
+		const { code, err } = await run(dir, ["gallery"]);
+		expect([code, err]).toEqual([0, "Nothing found.\n"]);
+	}, 30_000);
+
+	test("what is left of a server that ended does not keep one from starting", async () => {
+		const dir = await folder();
+		const other = listen((request) =>
+			request.url.endsWith("/api/server")
+				? SERVER()
+				: new Response(null, { status: 401 }),
+		);
+		await mkdir(join(dir, "data"));
+		await writeServerInfo(join(dir, "data"), {
+			pid: process.pid,
+			url: other.url,
 		});
-		expect(code).toBe(1);
-		expect(err).toContain("HATCHLIGHT_MODE is server");
-		expect(await started(dir)).toBe(false);
-	}, 20_000);
+		for (const name of ["web", "drizzle"]) await mkdir(join(dir, name));
+		await Bun.write(join(dir, "web", "index.html"), "x");
+		await cp(
+			join(import.meta.dir, "..", "..", "core", "drizzle"),
+			join(dir, "drizzle"),
+			{ recursive: true },
+		);
+		const { code, err } = await run(dir, ["gallery", "--resources", dir]);
+		expect([code, err]).toEqual([0, "Nothing found.\n"]);
+		expect(other.asked.map((a) => a.route)).toEqual(["GET /api/models"]);
+	}, 30_000);
 
 	test("a public demo takes no commands", async () => {
 		const dir = await folder();
@@ -980,13 +1175,11 @@ describe("what is not given right", () => {
 				? Response.json({ mode: "demo" })
 				: new Response(null, { status: 401 }),
 		);
-		await mkdir(join(dir, "data"));
-		await writeServerInfo(join(dir, "data"), { pid: process.pid, url });
-		for (const env of [
-			{},
-			{ HATCHLIGHT_TOKEN: TOKEN, HATCHLIGHT_URL: url },
-		] as Env[]) {
-			const { code, err } = await run(dir, ["models"], env);
+		await held(dir, url);
+		for (const args of [[], ["--url", url]]) {
+			const { code, err } = await run(dir, ["models", ...args], {
+				HATCHLIGHT_TOKEN: TOKEN,
+			});
 			expect(code).toBe(1);
 			expect(err).toContain("takes no commands");
 		}
@@ -1133,12 +1326,11 @@ describe("every command is decided", () => {
 		if (refused.length > 0) {
 			test(`${name} is refused before anything is asked`, async () => {
 				const t = await accounts();
-				const say = /[Nn]othing was (done|changed)/;
+				const say =
+					name === "setup"
+						? /is for Hatchlight on your own computer; nothing was changed/
+						: /Nothing was done/;
 				for (const args of refused) {
-					// Named by the environment, for something else.
-					const env = await t.at([name, ...args]);
-					expect([env.code, env.err]).toEqual([1, expect.stringMatching(say)]);
-					expect(env.err).toContain("HATCHLIGHT_URL is set: unset it");
 					const option = await run(t.dir, [
 						...[name, ...args, "--url", t.url, "--token", t.full],
 					]);

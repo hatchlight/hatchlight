@@ -10,3 +10,9 @@ export function withoutProxy(origin: string): void {
 	if (skipped === "*" || skipped.split(",").includes(hostname)) return;
 	process.env.no_proxy = skipped ? `${skipped},${hostname}` : hostname;
 }
+
+/**
+ * For requests a token goes with: the server proves who it is, whatever
+ * NODE_TLS_REJECT_UNAUTHORIZED says, which a file of the folder may set.
+ */
+export const VERIFIED = { rejectUnauthorized: true };

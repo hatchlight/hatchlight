@@ -191,8 +191,9 @@ An agent connects in one of two ways:
   terminal; in the environment, unlike with `--token`, the token stays out of
   other users' process lists. It refuses a plain `http://` address unless it is this
   computer or `--insecure` is given (the network, and the proxy when `HTTP_PROXY`
-  names one, can then read the token), and a folder whose
-  [`.env` file](command-line.md#use-a-server-with-accounts) could redirect the token. `--allow-paid` and `--spend-limit` add
+  names one, can then read the token). Over https the certificate is always
+  checked, whatever `NODE_TLS_REJECT_UNAUTHORIZED` says: for one of your own,
+  export `NODE_EXTRA_CA_CERTS` with its path. `--allow-paid` and `--spend-limit` add
   their own limits on that computer.
 
 Treat a token like a password: anyone who has it acts as its person, within
