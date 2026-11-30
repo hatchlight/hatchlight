@@ -788,7 +788,13 @@ export function Chat({
 			.at(0) ?? null;
 	// A sheet keeps the picture until it has gone.
 	const [lastShown, setLastShown] = useState<LightboxItem | null>(null);
-	if (shown && lastShown?.assetId !== shown.assetId) setLastShown(shown);
+	if (
+		shown &&
+		(lastShown?.assetId !== shown.assetId ||
+			// Its name too: a blind comparison shows and hides it.
+			lastShown.modelName !== shown.modelName)
+	)
+		setLastShown(shown);
 	const inPanel = shown ?? lastShown;
 	// Over the turns, the picture gives way to what was asked of it.
 	const giveWay = () => {

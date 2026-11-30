@@ -463,6 +463,8 @@ export function Composer(props: Props) {
 			// Written for a prompt that is no longer there: using it would
 			// overwrite what was typed since.
 			if (!controller.signal.aborted && promptRef.current.trim() === idea) {
+				// Not under what was open: it is what was asked for.
+				setPanel(null);
 				setSuggestion(better);
 			}
 		} catch (problem) {
