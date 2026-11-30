@@ -650,6 +650,112 @@ function PolicyFields({ choice }: { choice: ReturnType<typeof usePolicy> }) {
 	);
 }
 
+/** The question before replacing an entry that is not this app's. */
+function useReplaceQuestion(foreignId: string | null) {
+	// The entry the person is asked about, before it is replaced.
+	const [asked, setAsked] = useState<string | null>(null);
+	const [returning, setReturning] = useState(false);
+	return {
+		/** The entry asked about, while it is still the one there. */
+		asking: asked !== null && asked === foreignId ? asked : null,
+		returning,
+		ask: () => setAsked(foreignId),
+		cancel: () => {
+			setReturning(true);
+			setAsked(null);
+		},
+		done: () => setAsked(null),
+	};
+}
+
+/** Says an entry is not this app's, or asks before it is replaced. */
+function ForeignText({
+	name,
+	foreign,
+	asking,
+}: {
+	name: string;
+	foreign: boolean;
+	asking: boolean;
+}) {
+	const { t } = useI18n();
+	if (asking) {
+		return (
+			<p className="text-sm" role="alert">
+				{t("settings.agentsForeignReplace", { name })}
+			</p>
+		);
+	}
+	return foreign ? (
+		<p className="text-sm text-dim">{t("settings.agentsForeign", { name })}</p>
+	) : null;
+}
+
+/** An agent's buttons: to connect it, replacing only after asking, or remove it. */
+function AgentButtons({
+	foreign,
+	question,
+	label,
+	policy,
+	onConnect,
+	onDisconnect,
+	pending,
+}: {
+	foreign: boolean;
+	question: ReturnType<typeof useReplaceQuestion>;
+	/** What connecting it is called now. */
+	label: string;
+	policy: AgentPolicy | null;
+	/** Absent when there is nothing to connect. */
+	onConnect?: (choice: AgentPolicy & { replace?: string }) => void;
+	/** Absent when there is nothing of ours to remove. */
+	onDisconnect?: () => void;
+	pending: boolean;
+}) {
+	const { t } = useI18n();
+	const { asking, returning, ask, cancel } = question;
+	return (
+		<div className="mt-3 flex flex-wrap gap-2">
+			{onConnect && (
+				<Button
+					variant="aurora"
+					// Taking the question back returns to where it was asked.
+					autoFocus={!asking && returning}
+					disabled={pending || !policy}
+					onClick={() => {
+						if (!policy) return;
+						if (asking) onConnect({ ...policy, replace: asking });
+						else if (foreign) ask();
+						else onConnect(policy);
+					}}
+				>
+					{asking ? t("settings.agentsReplace") : label}
+				</Button>
+			)}
+			{asking && (
+				<Button
+					variant="outline"
+					// The safe answer, where the keyboard goes on.
+					autoFocus
+					onClick={cancel}
+				>
+					{t("common.cancel")}
+				</Button>
+			)}
+			{onDisconnect && (
+				<Button
+					variant="outline"
+					onClick={onDisconnect}
+					disabled={pending}
+					className="text-dim hover:text-danger"
+				>
+					{t("settings.agentsDisconnect")}
+				</Button>
+			)}
+		</div>
+	);
+}
+
 /** An agent: whether it is connected, and how to connect or remove it. */
 function AgentPanel({
 	agent,
@@ -664,17 +770,15 @@ function AgentPanel({
 	const { t, explain, number } = useI18n();
 	const client = useQueryClient();
 	const { name } = agent;
-	// The entry the person is asked about, before it is replaced.
-	const [asked, setAsked] = useState<string | null>(null);
-	const [returning, setReturning] = useState(false);
-	const asking = asked !== null && asked === agent.foreignId;
+	const question = useReplaceQuestion(agent.foreignId);
+	const asking = question.asking !== null;
 	const [restart, setRestart] = useState(false);
 	const refresh = () => client.invalidateQueries({ queryKey: ["agents"] });
 	const connect = useMutation({
 		mutationFn: (choice: AgentPolicy & { replace?: string }) =>
 			api.connectAgent(agent.id, choice),
 		onSuccess: () => {
-			setAsked(null);
+			question.done();
 			setRestart(true);
 		},
 		onSettled: refresh,
@@ -702,52 +806,23 @@ function AgentPanel({
 	const text = policy ? byHand(agent, policy) : "";
 
 	const buttons = (agent.canConnect || agent.canDisconnect) && (
-		<div className="mt-3 flex flex-wrap gap-2">
-			{agent.canConnect && !same && (
-				<Button
-					variant="aurora"
-					// Taking the question back returns to where it was asked.
-					autoFocus={!asking && returning}
-					disabled={pending || !policy}
-					onClick={() => {
-						if (!policy) return;
-						if (agent.foreign && !asking) setAsked(agent.foreignId);
-						else if (asking) {
-							connect.mutate({ ...policy, replace: asked });
-						} else connect.mutate(policy);
-					}}
-				>
-					{asking
-						? t("settings.agentsReplace")
-						: agent.connected
-							? t("settings.agentsUpdate")
-							: t("settings.agentsConnectTo", { name })}
-				</Button>
-			)}
-			{asking && (
-				<Button
-					variant="outline"
-					// The safe answer, where the keyboard goes on.
-					autoFocus
-					onClick={() => {
-						setReturning(true);
-						setAsked(null);
-					}}
-				>
-					{t("common.cancel")}
-				</Button>
-			)}
-			{agent.canDisconnect && (
-				<Button
-					variant="outline"
-					onClick={() => disconnect.mutate()}
-					disabled={pending}
-					className="text-dim hover:text-danger"
-				>
-					{t("settings.agentsDisconnect")}
-				</Button>
-			)}
-		</div>
+		<AgentButtons
+			foreign={agent.foreign}
+			question={question}
+			label={
+				agent.connected
+					? t("settings.agentsUpdate")
+					: t("settings.agentsConnectTo", { name })
+			}
+			policy={policy}
+			onConnect={
+				agent.canConnect && !same
+					? (choice) => connect.mutate(choice)
+					: undefined
+			}
+			onDisconnect={agent.canDisconnect ? () => disconnect.mutate() : undefined}
+			pending={pending}
+		/>
 	);
 
 	return (
@@ -768,16 +843,7 @@ function AgentPanel({
 			}
 			always={
 				<>
-					{agent.foreign && !asking && (
-						<p className="text-sm text-dim">
-							{t("settings.agentsForeign", { name })}
-						</p>
-					)}
-					{asking && (
-						<p className="text-sm" role="alert">
-							{t("settings.agentsForeignReplace", { name })}
-						</p>
-					)}
+					<ForeignText name={name} foreign={agent.foreign} asking={asking} />
 					{/* The question is answered where it is asked. */}
 					{asking && buttons}
 					{agent.problemCode && (
@@ -900,28 +966,48 @@ function Agents() {
 	const status = useQuery({ queryKey: ["agents"], queryFn: api.agents });
 	const [restart, setRestart] = useState(false);
 	const desktop = status.data?.claudeDesktop;
+	const question = useReplaceQuestion(desktop?.foreignId ?? null);
+	const asking = question.asking !== null;
 	const choice = usePolicy(desktop?.policy ?? null);
 	const { policy } = choice;
 	const refresh = () => client.invalidateQueries({ queryKey: ["agents"] });
 	const connect = useMutation({
-		mutationFn: (chosen: AgentPolicy) => api.connectClaudeDesktop(chosen),
+		mutationFn: api.connectClaudeDesktop,
 		onSuccess: () => {
+			question.done();
 			setRestart(true);
-			return refresh();
 		},
+		onSettled: refresh,
 	});
 	const disconnect = useMutation({
 		mutationFn: api.disconnectClaudeDesktop,
-		onSuccess: () => {
-			setRestart(true);
-			return refresh();
-		},
+		onSuccess: () => setRestart(true),
+		onSettled: refresh,
 	});
 	// Up to date: the same limits, and this installation as it is now.
 	const same =
 		desktop?.current === true &&
 		desktop.policy?.allowPaid === policy?.allowPaid &&
 		(desktop.policy?.spendLimitUsd ?? null) === (policy?.spendLimitUsd ?? null);
+	const buttons = desktop?.available && !desktop.problem && (
+		<AgentButtons
+			foreign={desktop.foreign}
+			question={question}
+			label={
+				desktop.connected
+					? t("settings.agentsUpdate")
+					: t("settings.agentsConnect")
+			}
+			policy={policy}
+			onConnect={
+				!desktop.oldElsewhere && (!desktop.connected || !same)
+					? (choice) => connect.mutate(choice)
+					: undefined
+			}
+			onDisconnect={desktop.connected ? () => disconnect.mutate() : undefined}
+			pending={connect.isPending || disconnect.isPending}
+		/>
+	);
 
 	return (
 		<>
@@ -941,6 +1027,18 @@ function Agents() {
 					}
 					always={
 						<>
+							<ForeignText
+								name="Claude Desktop"
+								foreign={desktop?.foreign === true}
+								asking={asking}
+							/>
+							{/* The question is answered where it is asked. */}
+							{asking && buttons}
+							{desktop?.oldElsewhere && (
+								<p className="text-sm">
+									{t("errors.agentOldElsewhere", { agent: "Claude Desktop" })}
+								</p>
+							)}
 							{desktop?.problem && (
 								<p className="text-sm text-danger">
 									{t("settings.agentsUnreadable")}
@@ -960,34 +1058,10 @@ function Agents() {
 					}
 				>
 					<div className="flex min-w-0 flex-col *:first:mt-0">
-						{desktop?.available && !desktop.problem && (
-							<PolicyFields choice={choice} />
-						)}
-						{desktop?.available && !desktop.problem && (
-							<div className="mt-3 flex flex-wrap gap-2">
-								{(!desktop.connected || !same) && (
-									<Button
-										variant="aurora"
-										onClick={() => policy && connect.mutate(policy)}
-										disabled={connect.isPending || !policy}
-									>
-										{desktop.connected
-											? t("settings.agentsUpdate")
-											: t("settings.agentsConnect")}
-									</Button>
-								)}
-								{desktop.connected && (
-									<Button
-										variant="outline"
-										onClick={() => disconnect.mutate()}
-										disabled={disconnect.isPending}
-										className="text-dim hover:text-danger"
-									>
-										{t("settings.agentsDisconnect")}
-									</Button>
-								)}
-							</div>
-						)}
+						{desktop?.available &&
+							!desktop.problem &&
+							!desktop.oldElsewhere && <PolicyFields choice={choice} />}
+						{!asking && buttons}
 					</div>
 				</Row>
 				{status.data?.agents.map((agent) => (

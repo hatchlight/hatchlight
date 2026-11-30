@@ -14,6 +14,8 @@ export const ERROR_CODES = [
 	"agentManual",
 	"agentNotConfirmed",
 	"agentNotFound",
+	"agentOldElsewhere",
+	"agentSettingsChanged",
 	"agentTimedOut",
 	"assetNotFound",
 	"assistantBusy",

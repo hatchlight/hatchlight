@@ -61,6 +61,9 @@ test("Claude Desktop gets Hatchlight next to what it already had", async () => {
 		available: true,
 		connected: false,
 		current: false,
+		foreign: false,
+		foreignId: null,
+		oldElsewhere: false,
 		policy: null,
 		problem: null,
 	});

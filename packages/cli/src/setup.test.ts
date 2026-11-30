@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type LocalModelSpec, plainlyEnglish } from "@hatchlight/core";
+import {
+	LEGACY_NAME,
+	type LocalModelSpec,
+	plainlyEnglish,
+} from "@hatchlight/core";
 import { safetensors } from "@hatchlight/core/testing";
 import { ServerError } from "@hatchlight/mcp";
 import { COMMANDS, EXIT, UsageError } from "./commands";
@@ -473,6 +477,109 @@ describe("agents", () => {
 			});
 		}
 	}
+
+	for (const how of ["asked", "--connect"] as const) {
+		test(`Claude Desktop's, when it is another's, is said and left (${how})`, async () => {
+			const asked = how === "asked";
+			const w = await whole(asked ? { typed: Array(20).fill("y") } : {});
+			const text = JSON.stringify({
+				mcpServers: { hatchlight: { command: "npx", args: ["another"] } },
+			});
+			await writeFile(w.fake.paths.desktop, text);
+			const puts: string[] = [];
+			w.api.connectAgent = async (id) => {
+				puts.push(id);
+			};
+			const code = await w.run(
+				"setup",
+				asked ? only : ["--connect", "claude-desktop"],
+			);
+			expect(code).toBe(asked ? EXIT.ok : EXIT.failed);
+			expect(puts).not.toContain("claude-desktop");
+			expect(w.prompts.join("\n")).not.toContain("Claude Desktop");
+			expect(await readFile(w.fake.paths.desktop, "utf8")).toBe(text);
+			const line = w.out.find((l) => l.includes("Claude Desktop"));
+			expect(line).toStartWith(asked ? "skipped" : "FAILED");
+			expect(line).toContain("not this app's, which is left as it is");
+		});
+
+		test(`Claude Desktop's of the old name with a token elsewhere is left (${how})`, async () => {
+			const asked = how === "asked";
+			for (const servers of [
+				{},
+				{ hatchlight: { command: "npx", args: [] } },
+			]) {
+				const w = await whole(asked ? { typed: Array(20).fill("y") } : {});
+				const old = {
+					command: `/opt/${LEGACY_NAME}`,
+					args: ["mcp", "--token=t"],
+				};
+				const text = JSON.stringify({
+					mcpServers: { ...servers, [LEGACY_NAME]: old },
+				});
+				await writeFile(w.fake.paths.desktop, text);
+				await w.run("setup", asked ? only : ["--connect", "claude-desktop"]);
+				expect(await readFile(w.fake.paths.desktop, "utf8")).toBe(text);
+				expect(w.prompts.join("\n")).not.toContain("Claude Desktop");
+				const line = w.out.find((l) => l.includes("Claude Desktop"));
+				expect(line).toContain("old name that uses a Hatchlight elsewhere");
+				expect(line).toStartWith(asked ? "skipped" : "FAILED");
+			}
+		});
+
+		test(`an older server, which does not say whose it is, changes none (${how})`, async () => {
+			const asked = how === "asked";
+			const w = await whole(asked ? { typed: Array(20).fill("y") } : {});
+			const { agents } = w.api;
+			// What it says of an entry that is there, whatever it is.
+			w.api.agents = async () => {
+				const now = await agents();
+				const { foreign, foreignId, ...desktop } = now.claudeDesktop;
+				return {
+					...now,
+					claudeDesktop: { ...desktop, connected: true },
+				} as typeof now;
+			};
+			const puts: string[] = [];
+			w.api.connectAgent = async (id) => {
+				puts.push(id);
+			};
+			await w.run("setup", asked ? only : ["--connect", "claude-desktop"]);
+			expect(puts).not.toContain("claude-desktop");
+			const line = w.out.find((l) => l.includes("Claude Desktop"));
+			expect(line).toStartWith(asked ? "skipped" : "FAILED");
+			expect(line).toContain("change it in the app");
+		});
+	}
+
+	test("Claude Desktop is not offered where the server says it would refuse", async () => {
+		const w = await whole({ typed: Array(20).fill("y") });
+		const { agents } = w.api;
+		w.api.agents = async () => {
+			const now = await agents();
+			return {
+				...now,
+				claudeDesktop: { ...now.claudeDesktop, oldElsewhere: true },
+			};
+		};
+		await w.run("setup", only);
+		expect(w.prompts.join("\n")).not.toContain("Claude Desktop");
+		expect((await w.fake.files()).desktop).toBeNull();
+	});
+
+	test("an older server still adds to Claude Desktop where nothing is", async () => {
+		const w = await whole({});
+		const { agents } = w.api;
+		w.api.agents = async () => {
+			const now = await agents();
+			const { foreign, foreignId, ...desktop } = now.claudeDesktop;
+			return { ...now, claudeDesktop: desktop } as typeof now;
+		};
+		expect(await w.run("setup", ["--connect", "claude-desktop"])).toBe(EXIT.ok);
+		expect(await readFile(w.fake.paths.desktop, "utf8")).toContain(
+			"hatchlight",
+		);
+	});
 
 	test("settings that cannot be read are left as they are", async () => {
 		for (const typed of [undefined, Array(20).fill("y")]) {

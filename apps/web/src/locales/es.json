@@ -247,6 +247,8 @@
 	"errors.agentManual": "Esto hay que hacerlo en el propio {agent}.",
 	"errors.agentNotConfirmed": "{agent} no indicó ningún error, pero sus ajustes no muestran el cambio. Compruébalo en {agent}.",
 	"errors.agentNotFound": "{agent} no está instalado en este ordenador.",
+	"errors.agentOldElsewhere": "{agent} tiene un servidor con el nombre anterior de Hatchlight que usa un Hatchlight en otro lugar. Puede que su token no esté en ningún otro sitio, así que no se puede conectar nada mientras siga ahí. Guarda el token y luego elimina ese servidor.",
+	"errors.agentSettingsChanged": "Los ajustes de {agent} cambiaron mientras tanto, así que Hatchlight los dejó tal como están. Vuelve a intentarlo.",
 	"errors.agentTimedOut": "{agent} tardó demasiado en responder y se detuvo. El cambio puede haberse hecho o no: compruébalo en {agent}.",
 	"errors.assetNotFound": "Esa imagen ya no existe.",
 	"errors.assistantBusy": "El asistente todavía está respondiendo. Espera o detenlo.",

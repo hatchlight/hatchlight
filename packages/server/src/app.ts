@@ -273,6 +273,14 @@ function addsOnly(value: unknown): boolean {
 	return value === true;
 }
 
+/** The `foreignId` of the entry the person agreed to replace, if there is one. */
+function toReplace(value: unknown): string | undefined {
+	if (value != null && typeof value !== "string") {
+		throw new ValidationError("replace must be text");
+	}
+	return value ?? undefined;
+}
+
 /** What an agent may spend, as it was sent; refused unless it is whole. */
 function agentPolicy(allowPaid: unknown, limit: unknown): AgentPolicy {
 	if (
@@ -814,11 +822,13 @@ export function createApp(options: AppOptions): Hono {
 			const body = (await c.req.json().catch(() => null)) as {
 				allowPaid?: unknown;
 				spendLimitUsd?: unknown;
+				replace?: unknown;
 				onlyNew?: unknown;
 			} | null;
 			await agents.connectClaudeDesktop(
 				agentPolicy(body?.allowPaid, body?.spendLimitUsd ?? null),
-				...(addsOnly(body?.onlyNew) ? [true] : []),
+				addsOnly(body?.onlyNew),
+				toReplace(body?.replace),
 			);
 			return c.body(null, 204);
 		});
@@ -842,15 +852,10 @@ export function createApp(options: AppOptions): Hono {
 				// No limit has to be asked for: leaving it out is not that.
 				body?.allowPaid === false ? null : body?.spendLimitUsd,
 			);
-			// The `foreignId` of the entry the person agreed to replace.
-			const replace = body?.replace ?? undefined;
-			if (replace !== undefined && typeof replace !== "string") {
-				throw new ValidationError("replace must be text");
-			}
 			await agents.connect(
 				agent,
 				policy,
-				replace,
+				toReplace(body?.replace),
 				...(addsOnly(body?.onlyNew) ? [true] : []),
 			);
 			return c.body(null, 204);

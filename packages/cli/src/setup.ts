@@ -526,8 +526,15 @@ function connectable(status: AgentsStatus, id: Agent): boolean {
 	// A server that does not know how to add only could change what is there.
 	if (status.onlyNew !== true) return false;
 	if (id === "claude-desktop") {
-		const { available, connected, problem } = status.claudeDesktop;
-		return available && connected === false && problem === null;
+		const { available, connected, foreign, problem } = status.claudeDesktop;
+		// An older server does not say `foreign`: it adds only where nothing is.
+		return (
+			available &&
+			connected === false &&
+			!foreign &&
+			!status.claudeDesktop.oldElsewhere &&
+			problem === null
+		);
 	}
 	const agent = status.agents.find((a) => a.id === id);
 	return (
@@ -630,9 +637,13 @@ async function connectAgents(s: Setup, connect?: string[]): Promise<void> {
 					? "by hand: what to do is shown above"
 					: desktop.problem
 						? desktop.problem
-						: !desktop.connected
-							? "this Hatchlight is too old to be asked to add only: update it, or connect it in the app"
-							: "it has a server named hatchlight that starts something else: change it in the app, in Settings > AI agents";
+						: desktop.oldElsewhere
+							? "it has a server under this app's old name that uses a Hatchlight elsewhere, which is left as it is: keep its token and remove it there first"
+							: desktop.foreign
+								? "it has a server named hatchlight that is not this app's, which is left as it is: to replace it, use the app, in Settings > AI agents"
+								: !desktop.connected
+									? "this Hatchlight is too old to be asked to add only: update it, or connect it in the app"
+									: "it has a server named hatchlight that starts something else: change it in the app, in Settings > AI agents";
 				s.note(connect ? "failed" : "skipped", name, detail, connect != null);
 				return;
 			}

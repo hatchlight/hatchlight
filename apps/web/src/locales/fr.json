@@ -247,6 +247,8 @@
 	"errors.agentManual": "Cela doit se faire dans {agent} directement.",
 	"errors.agentNotConfirmed": "{agent} n'a signalé aucune erreur, mais ses paramètres ne montrent pas le changement. Vérifiez dans {agent}.",
 	"errors.agentNotFound": "{agent} n'est pas installé sur cet ordinateur.",
+	"errors.agentOldElsewhere": "{agent} a un serveur sous l'ancien nom de Hatchlight qui utilise un Hatchlight situé ailleurs. Son jeton n'existe peut-être nulle part ailleurs, rien ne peut donc être connecté tant qu'il est là. Conservez le jeton, puis supprimez ce serveur.",
+	"errors.agentSettingsChanged": "Les paramètres de {agent} ont changé entre-temps, Hatchlight les a donc laissés tels quels. Réessayez.",
 	"errors.agentTimedOut": "{agent} a mis trop de temps à répondre et a été arrêté. Le changement a peut-être été fait, ou pas : vérifiez dans {agent}.",
 	"errors.assetNotFound": "Cette image n'existe plus.",
 	"errors.assistantBusy": "L'assistant est encore en train de répondre. Attendez-le, ou arrêtez-le.",

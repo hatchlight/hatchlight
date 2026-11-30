@@ -98,6 +98,12 @@ export interface AgentsStatus {
 		connected: boolean;
 		/** The entry starts this installation as it is now. */
 		current: boolean;
+		/** A server by the same name is there, and it is not this app's. */
+		foreign: boolean;
+		/** Says which entry that is, to replace that one only. */
+		foreignId: string | null;
+		/** One under the old name uses a server elsewhere: nothing can connect. */
+		oldElsewhere: boolean;
 		policy: AgentPolicy | null;
 		/** Why its settings could not be read, when they could not. */
 		problem: string | null;
@@ -458,8 +464,8 @@ export const api = {
 	setPasswordFromLink: (token: string, password: string) =>
 		request<void>(`/api/password-resets/${token}`, send("POST", { password })),
 	agents: () => request<AgentsStatus>("/api/agents"),
-	connectClaudeDesktop: (policy: AgentPolicy) =>
-		request<void>("/api/agents/claude-desktop", send("PUT", policy)),
+	connectClaudeDesktop: (choice: AgentPolicy & { replace?: string }) =>
+		request<void>("/api/agents/claude-desktop", send("PUT", choice)),
 	connectAgent: (
 		agent: AgentStatus["id"],
 		choice: AgentPolicy & { replace?: string },

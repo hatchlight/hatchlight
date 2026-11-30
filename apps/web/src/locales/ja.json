@@ -244,6 +244,8 @@
 	"errors.agentManual": "この操作は {agent} 側で行う必要があります。",
 	"errors.agentNotConfirmed": "{agent} はエラーを返しませんでしたが、設定に変更が反映されていません。{agent} で確認してください。",
 	"errors.agentNotFound": "このコンピューターに {agent} がインストールされていません。",
+	"errors.agentOldElsewhere": "{agent} には、別の場所にある Hatchlight を使う、Hatchlight の以前の名前のサーバーがあります。そのトークンはほかに残っていない可能性があるため、このサーバーがある間は接続できません。トークンを控えてから、そのサーバーを削除してください。",
+	"errors.agentSettingsChanged": "その間に {agent} の設定が変わったため、Hatchlight は変更しませんでした。もう一度お試しください。",
 	"errors.agentTimedOut": "{agent} の応答に時間がかかりすぎたため停止しました。変更が反映されたかどうかは {agent} で確認してください。",
 	"errors.assetNotFound": "その画像はもう存在しません。",
 	"errors.assistantBusy": "アシスタントはまだ回答中です。終わるまで待つか、停止してください。",

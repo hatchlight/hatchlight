@@ -234,6 +234,15 @@ app's own only in the exact forms the app and its help give. One started from
 a source checkout in a folder with another name, for instance, does not; in
 Cursor it is replaced only after asking.
 
+In Claude Desktop the app also asks before it replaces a server that is not its
+own, and never removes one. There, the forms earlier versions wrote count as its
+own too, wherever they were installed, source checkouts in any folder included.
+One that uses a Hatchlight server elsewhere (`--url`, `--token` or their
+variables) does not: its token may be nowhere else. Nor does a program given
+another name, unless it is the one running now or is told its `--resources` and
+only options of Hatchlight's. Replacing keeps nothing of what was there. While an
+entry under the app's old name uses a server elsewhere, connecting is refused.
+
 Each agent has its own limits. Paid models stay off unless you tick **Also let
 it use paid models, on your keys**, and **Spend at most** caps what it spends.
 
