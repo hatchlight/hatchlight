@@ -158,8 +158,8 @@ worked in two ways, switched at the top:
   the Windows app it can also run on your computer, for free, once its
   language model is installed in **Settings**.
 - **Advanced**: every setting within reach, with no assistant needed. The
-  buttons under the prompt open them: the models, the **Format** (ratio and
-  how many), and **More** (references, guide, characters, styles and LoRAs).
+  buttons under the prompt open them: the models, the **Format** (ratio,
+  how many and how long), and **More** (references, guide, characters, styles and LoRAs).
   Choose one or more models and write a prompt: each makes its own take, side
   by side, with its time and cost. Click a picture to choose it; a panel opens
   with what to do next, and **Open large** shows it full size.

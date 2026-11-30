@@ -19,6 +19,7 @@ import {
 
 interface Props {
 	item: LightboxItem | null;
+	check: ReturnType<typeof useCharacterCheck>;
 	onOpen(item: LightboxItem): void;
 	onUseAsReference(assetId: string): void;
 	/** Makes the picture larger, when an upscaler is installed. */
@@ -39,6 +40,24 @@ interface Props {
 	};
 }
 
+/** Comparing with the character: kept while the panel is closed. */
+export function useCharacterCheck() {
+	const { language } = useI18n();
+	return useMutation({
+		mutationFn: async (input: {
+			assetId: string;
+			references: string[];
+		}): Promise<ConsistencyResult & { against: string }> => ({
+			against: againstOf(input.assetId, input.references),
+			...(await api.checkConsistency({
+				assetId: input.assetId,
+				referenceAssetIds: input.references,
+				language: language,
+			})),
+		}),
+	});
+}
+
 /** The picture chosen in the advanced view: what it is, and what to do next. */
 export function Inspector({
 	item,
@@ -48,22 +67,10 @@ export function Inspector({
 	talkHref,
 	onDeleted,
 	character,
+	check,
 }: Props) {
 	const i18n = useI18n();
 	const { t } = i18n;
-	const check = useMutation({
-		mutationFn: async (input: {
-			assetId: string;
-			references: string[];
-		}): Promise<ConsistencyResult & { against: string }> => ({
-			against: againstOf(input.assetId, input.references),
-			...(await api.checkConsistency({
-				assetId: input.assetId,
-				referenceAssetIds: input.references,
-				language: i18n.language,
-			})),
-		}),
-	});
 	if (!item) {
 		return (
 			<p className="text-sm leading-relaxed text-dim">{t("inspector.empty")}</p>
@@ -126,7 +133,7 @@ export function Inspector({
 					<Button
 						variant="outline"
 						onClick={() => onOpen(item)}
-						className="min-h-[42px] [&:only-child]:col-span-2"
+						className="min-h-[42px]"
 					>
 						{t("inspector.openLarge")}
 					</Button>

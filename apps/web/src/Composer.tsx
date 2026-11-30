@@ -105,10 +105,6 @@ interface Props {
 		content: ReactNode;
 		/** False while no picture is chosen: there is no column, nor button. */
 		chosen: boolean;
-		/** A small copy of the chosen picture, for the button that opens it. */
-		thumb?: string;
-		open: boolean;
-		onOpenChange(open: boolean): void;
 		/** Leaves the picture: the column goes with it. */
 		onClose(): void;
 	};
@@ -118,7 +114,7 @@ interface Props {
 
 const STORAGE_KEY = "hatchlight.models";
 /** From this width the settings open above the prompt, not in a sheet. */
-const WIDE = "(min-width: 1024px)";
+const WIDE = "(min-width: 1024px) and (min-height: 560px)";
 /**
  * From this width the chosen picture has a column of its own too; below it
  * the picture opens in a sheet, so the turns keep room to breathe. Matches
@@ -803,7 +799,7 @@ export function Composer(props: Props) {
 									key={value}
 									value={value}
 									variant="outline"
-									className="h-[52px] min-w-0 rounded-[10px] border-line bg-panel px-1 font-mono text-xs leading-tight whitespace-normal text-soft aria-pressed:border-ink aria-pressed:bg-panel-2 aria-pressed:text-ink"
+									className="h-[52px] min-w-0 rounded-[10px] border-line bg-panel px-1 font-mono text-xs leading-tight wrap-anywhere whitespace-normal text-soft aria-pressed:border-ink aria-pressed:bg-panel-2 aria-pressed:text-ink"
 								>
 									{value === DEFAULT_RATIO ? t("composer.ratioDefault") : value}
 								</ToggleGroupItem>
@@ -1158,90 +1154,100 @@ export function Composer(props: Props) {
 				]
 			: []),
 	];
-	// A panel whose button is gone, as when the models change, shows nothing.
+	const names: Record<Panel, string> = {
+		models: t("composer.models"),
+		format: t("composer.format"),
+		more: t("composer.more"),
+	};
 	const opened = chips.some((chip) => chip.id === panel) ? panel : null;
-	const body = opened && (
-		<div className="flex flex-col gap-[22px]">{panels[opened]}</div>
+	// Closed for good when its button goes, as when the models change.
+	if (panel && !opened) setPanel(null);
+	// A panel above the prompt does not turn into a sheet, nor back.
+	const [wasWide, setWasWide] = useState(wide);
+	if (wasWide !== wide) {
+		setWasWide(wide);
+		setPanel(null);
+	}
+	// A sheet keeps what it shows until it has gone.
+	const [last, setLast] = useState<Panel>("models");
+	if (opened && last !== opened) setLast(opened);
+	const body = (
+		<div className="flex flex-col gap-[22px]">{panels[opened ?? last]}</div>
 	);
+	// The panel comes before its button: the keyboard goes to it.
+	const panelRef = useRef<HTMLElement>(null);
+	useEffect(() => {
+		if (opened && wide) panelRef.current?.focus();
+	}, [opened, wide]);
 
 	return (
 		<>
 			<section
 				aria-label={t("composer.promptAndResults")}
 				className="flex min-h-0 min-w-0 flex-col"
+				// From anywhere here, the prompt and the buttons included.
+				onKeyDown={(event) => {
+					if (event.key !== "Escape" || event.defaultPrevented) return;
+					if (!wide || !opened || event.nativeEvent.isComposing) return;
+					setPanel(null);
+					document.getElementById(`${ids.panel}-${opened}`)?.focus();
+				}}
 			>
 				<div className="min-h-0 flex-1 overflow-y-auto">{props.children}</div>
-				<div className="mx-auto flex max-h-[70%] w-full max-w-[820px] shrink-0 flex-col gap-2.5 px-3 pt-2.5 pb-3 max-lg:border-t max-lg:border-[#1a1a1e] max-lg:bg-[#0c0c0f] lg:px-7 lg:pt-2 lg:pb-6">
-					{!roomy && inspector.chosen && (
-						<div className="flex">
-							<Button
-								variant="outline"
-								onClick={() => inspector.onOpenChange(true)}
-								className="min-h-10 shrink-0 gap-2 rounded-full border-[#2c2c32] bg-panel px-3.5 dark:bg-panel"
+				<div className="mx-auto flex max-h-[88%] w-full max-w-[820px] shrink-0 flex-col gap-2.5 px-3 pt-2.5 pb-3 max-lg:border-t max-lg:border-[#1a1a1e] max-lg:bg-[#0c0c0f] lg:px-7 lg:pt-2 lg:pb-6">
+					{/* Whatever does not fit scrolls: the prompt is always whole. */}
+					<div className="-m-1 flex min-h-0 flex-col gap-2.5 overflow-y-auto p-1 empty:hidden">
+						{wide && opened && (
+							<section
+								ref={panelRef}
+								id={ids.panel}
+								tabIndex={-1}
+								aria-label={names[opened]}
+								className="shrink-0 rounded-2xl border border-line bg-panel p-4 outline-none"
 							>
-								{inspector.thumb && (
-									<img
-										src={inspector.thumb}
-										alt=""
-										className="size-5 rounded-md object-cover"
-									/>
-								)}
-								{t("inspector.chip")}
-							</Button>
-						</div>
-					)}
-					{wide && body && (
-						<section
-							id={ids.panel}
-							aria-label={t("composer.parameters")}
-							onKeyDown={(event) => {
-								if (event.key !== "Escape" || event.defaultPrevented) return;
-								setPanel(null);
-								document.getElementById(`${ids.panel}-${opened}`)?.focus();
-							}}
-							className="min-h-0 overflow-y-auto rounded-2xl border border-line bg-panel p-4"
-						>
-							{body}
-						</section>
-					)}
-					{suggestion != null && (
-						<section
-							aria-label={t("composer.suggestion")}
-							className="rise-in rounded-2xl border border-line bg-panel p-4"
-						>
-							<h3 className={LABEL}>{t("composer.suggestion")}</h3>
-							<p className="mt-1.5 leading-relaxed">{suggestion}</p>
-							<div className="mt-3 flex flex-wrap gap-1.5">
-								<Button
-									onClick={() => {
-										setPrompt(suggestion);
-										setSuggestion(null);
-									}}
-								>
-									{t("composer.suggestionUse")}
-								</Button>
-								<Button
-									variant="outline"
-									onClick={improve}
-									disabled={improving != null}
-								>
-									{t("composer.suggestionAnother")}
-								</Button>
-								<Button
-									variant="ghost"
-									onClick={() => setSuggestion(null)}
-									className="text-dim"
-								>
-									{t("composer.suggestionDiscard")}
-								</Button>
-							</div>
-						</section>
-					)}
-					{attached}
-					<p role="alert" className="text-sm text-danger empty:hidden">
-						{error}
-					</p>
+								{body}
+							</section>
+						)}
+						{suggestion != null && (
+							<section
+								aria-label={t("composer.suggestion")}
+								className="rise-in shrink-0 rounded-2xl border border-line bg-panel p-4"
+							>
+								<h3 className={LABEL}>{t("composer.suggestion")}</h3>
+								<p className="mt-1.5 leading-relaxed">{suggestion}</p>
+								<div className="mt-3 flex flex-wrap gap-1.5">
+									<Button
+										onClick={() => {
+											setPrompt(suggestion);
+											setSuggestion(null);
+										}}
+									>
+										{t("composer.suggestionUse")}
+									</Button>
+									<Button
+										variant="outline"
+										onClick={improve}
+										disabled={improving != null}
+									>
+										{t("composer.suggestionAnother")}
+									</Button>
+									<Button
+										variant="ghost"
+										onClick={() => setSuggestion(null)}
+										className="text-dim"
+									>
+										{t("composer.suggestionDiscard")}
+									</Button>
+								</div>
+							</section>
+						)}
+						{attached}
+						<p role="alert" className="text-sm text-danger empty:hidden">
+							{error}
+						</p>
+					</div>
 					<PromptInput
+						maxHeight="min(240px, 25dvh)"
 						value={prompt}
 						onValueChange={(value) => {
 							setPrompt(value);
@@ -1249,7 +1255,7 @@ export function Composer(props: Props) {
 						}}
 						onSubmit={submit}
 						data-tour="composer-prompt"
-						className="flex flex-col gap-1.5 rounded-[20px] bg-panel pl-4 lg:pl-[18px]"
+						className="flex flex-col gap-1.5 shrink-0 rounded-[20px] bg-panel pl-4 lg:pl-[18px]"
 					>
 						<label htmlFor={ids.prompt} className="sr-only">
 							{t("composer.prompt")}
@@ -1273,6 +1279,12 @@ export function Composer(props: Props) {
 										key={chip.id}
 										id={`${ids.panel}-${chip.id}`}
 										variant="ghost"
+										aria-label={
+											chip.text === names[chip.id]
+												? undefined
+												: `${names[chip.id]}: ${chip.text}`
+										}
+										aria-haspopup={wide ? undefined : "dialog"}
 										aria-expanded={opened === chip.id}
 										aria-controls={
 											wide && opened === chip.id ? ids.panel : undefined
@@ -1282,7 +1294,7 @@ export function Composer(props: Props) {
 											event.stopPropagation();
 											setPanel(opened === chip.id ? null : chip.id);
 										}}
-										className="max-w-56 gap-1.5 px-2.5 text-[13px] font-normal text-soft aria-expanded:bg-panel-2 aria-expanded:text-ink"
+										className="max-w-56 max-md:min-h-10 gap-1.5 px-2.5 text-[13px] font-normal text-soft aria-expanded:bg-panel-2 aria-expanded:text-ink"
 									>
 										<span className="truncate">{chip.text}</span>
 										<ChevronDown aria-hidden="true" className="text-dim" />
@@ -1369,7 +1381,7 @@ export function Composer(props: Props) {
 			)}
 			{!wide && (
 				<Sheet
-					open={body != null}
+					open={opened != null}
 					onOpenChange={(open) => {
 						if (!open) setPanel(null);
 					}}
@@ -1380,7 +1392,7 @@ export function Composer(props: Props) {
 					>
 						<SheetHeader className="px-5 pt-5 pb-3">
 							<SheetTitle className="font-display text-xl font-bold">
-								{t("composer.parameters")}
+								{names[opened ?? last]}
 							</SheetTitle>
 						</SheetHeader>
 						<div className="min-h-0 overflow-y-auto px-5 pb-8">{body}</div>
@@ -1388,8 +1400,13 @@ export function Composer(props: Props) {
 				</Sheet>
 			)}
 			{!roomy && (
-				<Sheet open={inspector.open} onOpenChange={inspector.onOpenChange}>
-					{/* Slides in from the side next to the settings column, else from below. */}
+				<Sheet
+					open={inspector.chosen}
+					onOpenChange={(open) => {
+						if (!open) inspector.onClose();
+					}}
+				>
+					{/* From the side where there is room, else from below. */}
 					<SheetContent
 						side={wide ? "right" : "bottom"}
 						className={
@@ -1417,7 +1434,11 @@ export function Composer(props: Props) {
 				hidden
 				onChange={(event) => {
 					const file = event.target.files?.[0];
-					if (file) upload.mutate(file);
+					if (file) {
+						upload.mutate(file);
+						// It shows above the prompt, which a sheet covers.
+						leaveSheet();
+					}
 					event.target.value = "";
 				}}
 			/>

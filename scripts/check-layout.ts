@@ -15,6 +15,14 @@ import { chromium, type Page } from "playwright-core";
 
 const LANGUAGES = ["en", "pt-BR", "es", "de"];
 const WIDTHS = [390, 820, 1024, 1440];
+/** Phones, one on its side, and small laptops in a browser's window. */
+const SHORT = [
+	[320, 568],
+	[375, 667],
+	[844, 390],
+	[1024, 600],
+	[1366, 650],
+] as const;
 
 /** Long enough for a slow runner, short enough not to hold one for hours. */
 const DEADLINE_MS = 8 * 60_000;
@@ -278,7 +286,7 @@ try {
 					// A sheet, or the panel above the prompt, closes the same way.
 					await page.keyboard.press("Escape");
 					if ((await chip.getAttribute("aria-expanded")) === "true")
-						await chip.click();
+						failures.push(`session, ${part}, ${width} px: Escape left it open`);
 					await page.waitForTimeout(400);
 				}
 				await open("#/gallery", "main li img");
@@ -288,6 +296,61 @@ try {
 				await context.unrouteAll({ behavior: "ignoreErrors" });
 				await context.close();
 			}
+		}
+		// On short screens, what is attached and what is open must leave the
+		// prompt whole, and be worth looking at.
+		for (const [width, height] of SHORT) {
+			const context = await browser.newContext({
+				viewport: { width, height },
+				reducedMotion: "reduce",
+			});
+			await context.addInitScript(() => {
+				localStorage.setItem("hatchlight.language", "en");
+				localStorage.setItem("hatchlight.welcomed", "1");
+				localStorage.setItem("hatchlight.models", '["fake/alpha"]');
+			});
+			const page = await context.newPage();
+			await page.goto(`${base}/#/s/${session}`);
+			await page.locator("main article img").first().waitFor();
+			await page.getByRole("button", { name: "Use as reference" }).click();
+			const prompt = page.locator("[data-tour=composer-prompt] textarea");
+			await prompt.fill("a fox in the snow, soft light, ".repeat(20));
+			const reachable = () =>
+				page.evaluate(() => {
+					const button = document.querySelector(
+						"[data-tour=composer-generate]",
+					);
+					const box = button?.getBoundingClientRect();
+					if (!button || !box) return false;
+					const x = box.left + box.width / 2;
+					return [box.top + 2, box.bottom - 2].every((y) =>
+						button.contains(document.elementFromPoint(x, y)),
+					);
+				});
+			const where = `session, reference attached, ${width}x${height}`;
+			checked++;
+			if (!(await reachable()))
+				failures.push(`${where}: Generate is out of reach`);
+			await page.locator('button[id$="-more"]').click();
+			await page.waitForTimeout(400);
+			const panel = page
+				.locator("[data-slot=sheet-content], section[id][tabindex='-1']")
+				.last();
+			const seen = await panel.evaluate((element) => {
+				const box = element.getBoundingClientRect();
+				// A sheet is held by the window, a panel by the region it scrolls in.
+				const around =
+					element.tagName === "SECTION" && element.parentElement
+						? element.parentElement.getBoundingClientRect()
+						: box;
+				return (
+					Math.min(box.bottom, around.bottom, innerHeight) -
+					Math.max(box.top, around.top, 0)
+				);
+			});
+			if (seen < 120) failures.push(`${where}: only ${seen} px of More show`);
+			await page.keyboard.press("Escape");
+			await context.close();
 		}
 	} finally {
 		await browser.close();
