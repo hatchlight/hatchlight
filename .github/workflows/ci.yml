@@ -27,6 +27,11 @@ jobs:
       - run: bun run typecheck
       - run: bun test
       - run: bun run build
+      # Without it, Japanese would be measured in empty boxes.
+      - name: Japanese font
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       # Uses the Chrome that comes with the runner.
       - run: bun run check:layout
         timeout-minutes: 10

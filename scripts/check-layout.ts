@@ -30,6 +30,20 @@ const SHORT = [
 	[1366, 650],
 ] as const;
 
+// None left out, nor the whole list by a change of where the catalogs are.
+const offered = [
+	...(
+		await Bun.file(join(import.meta.dir, "../apps/web/src/i18n.tsx")).text()
+	).matchAll(/\bcode: "([^"]+)"/g),
+].map((match) => match[1]);
+if (
+	offered.length === 0 ||
+	offered.toSorted().join() !== LANGUAGES.toSorted().join()
+)
+	throw new Error(
+		`The app offers ${offered.join(", ")}, but has catalogs for ${LANGUAGES.join(", ")}`,
+	);
+
 /** Windows open at once: more than a runner has room for would only be slow. */
 const AT_ONCE = Math.min(4, Math.max(1, availableParallelism()));
 
@@ -274,14 +288,21 @@ async function checkScreens(
 	for (const part of ["models", "format", "more"]) {
 		const chip = page.locator(`button[id$="-${part}"]`);
 		await chip.click();
+		await page
+			.locator(`button[id$="-${part}"][aria-expanded=true]`)
+			.waitFor({ state: "attached" });
 		await page.waitForTimeout(400);
 		await check(`session, ${part}`);
 		// A sheet, or the panel above the prompt, closes the same way.
 		await page.keyboard.press("Escape");
-		if ((await chip.getAttribute("aria-expanded")) === "true")
-			failures.push(
-				`session, ${part}, ${language}, ${width} px: Escape left it open`,
-			);
+		await page
+			.locator(`button[id$="-${part}"][aria-expanded=false]`)
+			.waitFor({ state: "attached", timeout: 3000 })
+			.catch(() => {
+				failures.push(
+					`session, ${part}, ${language}, ${width} px: Escape left it open`,
+				);
+			});
 		await page.waitForTimeout(400);
 	}
 	await open("#/gallery", "main li img");
@@ -316,6 +337,10 @@ async function checkShort(
 	await page.goto(`${base}/#/s/${session}`);
 	await page.locator("main article img").first().waitFor();
 	await page.getByRole("button", { name: "Use as reference" }).click();
+	await page
+		.getByRole("button", { name: "Remove reference" })
+		.first()
+		.waitFor();
 	const prompt = page.locator("[data-tour=composer-prompt] textarea");
 	await prompt.fill("a fox in the snow, soft light, ".repeat(20));
 	const reachable = () =>
@@ -402,7 +427,9 @@ try {
 				try {
 					await task.run();
 				} catch (error) {
-					throw new Error(`In ${task.name}`, { cause: error });
+					// The others go on: what they find is worth knowing too.
+					console.error(`In ${task.name}:`, error);
+					failures.push(`${task.name}: the check could not go on`);
 				}
 			}
 		};
@@ -420,7 +447,7 @@ try {
 
 if (failures.length > 0) {
 	console.error(failures.sort().join("\n"));
-	console.error(`\n${failures.length} texts leave their box.`);
+	console.error(`\nProblems found: ${failures.length}.`);
 	process.exit(1);
 }
 console.log(`${checked} screens checked: every text fits its box.`);
