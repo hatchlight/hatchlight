@@ -157,6 +157,14 @@ export function ModelFolders() {
 			keepMounted
 			always={
 				<>
+					{linked
+						.filter((folder) => !folder.available)
+						.map((folder) => (
+							<p key={folder.id} className="text-sm text-warn">
+								{folder.path ?? appText(t, folder.app)}:{" "}
+								{t("folders.unavailable")}
+							</p>
+						))}
 					{can.admin &&
 						suggestions.data?.map((found) => (
 							<div
@@ -192,16 +200,7 @@ export function ModelFolders() {
 				</>
 			}
 			title={t("folders.title")}
-			aside={
-				folders.data && (
-					<>
-						{linked.some((folder) => !folder.available) && (
-							<span className="text-warn">{t("folders.unavailable")}</span>
-						)}
-						<span>{number(linked.length)}</span>
-					</>
-				)
-			}
+			aside={folders.data ? number(linked.length) : undefined}
 		>
 			<p className="text-sm leading-relaxed text-dim">{t("folders.intro")}</p>
 			{can.admin && (

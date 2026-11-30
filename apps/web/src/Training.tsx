@@ -890,7 +890,7 @@ export function TrainPanel() {
 	);
 }
 
-/** A training under way or failed, in a few lines, where its panel is closed. */
+/** A training under way or failed, in a few lines, seen even while its panel is closed. */
 export function TrainingNow() {
 	const { t, explain } = useI18n();
 	const status = useQuery({ queryKey: ["trainer"], queryFn: api.trainer });

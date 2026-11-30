@@ -723,6 +723,7 @@ function Machine({ view }: { view: LocalModelsView }) {
 			tour="models-machine"
 			heading="h2"
 			keepMounted
+			alwaysAt="end"
 			title={
 				<>
 					{t("models.machine.computer")}{" "}
@@ -1056,6 +1057,7 @@ function Folder({
 							</Button>
 							<Button
 								variant="outline"
+								disabled={move.isPending}
 								onClick={() => {
 									setEditing(false);
 									move.reset();

@@ -219,6 +219,12 @@ try {
 						});
 						await page.waitForTimeout(100);
 					}
+					const rows = page.locator("[data-row]");
+					const closed = page.locator(
+						"[data-row] [data-slot=collapsible-trigger][aria-expanded=false]",
+					);
+					if ((await rows.count()) === 0 || (await closed.count()) > 0)
+						throw new Error("The rows did not open");
 				};
 				await open("#/models", "li[id^=model-]");
 				await check("models");
