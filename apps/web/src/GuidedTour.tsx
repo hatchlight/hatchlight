@@ -168,17 +168,19 @@ function visible(name: string): HTMLElement | null {
 	return null;
 }
 
-/** Opens the closed row that holds what the step points at, if one does. */
-function openRowOf(name: string): void {
+/** Opens the closed row that holds what the step points at; whether it did. */
+function openRowOf(name: string): boolean {
 	const target = document.querySelector(
 		`[data-row] [data-tour="${name}"], [data-row][data-tour="${name}"]`,
 	);
 	// Not for this person: opening the row would not show it.
-	if (!target || target.closest(".hidden")) return;
+	if (!target || target.closest(".hidden")) return false;
 	const trigger = target
 		.closest("[data-row]")
 		?.querySelector<HTMLElement>("[data-slot=collapsible-trigger]");
-	if (trigger?.getAttribute("aria-expanded") === "false") trigger.click();
+	if (trigger?.getAttribute("aria-expanded") !== "false") return false;
+	trigger.click();
+	return true;
 }
 
 const reducedMotion = () =>
@@ -243,7 +245,8 @@ function Overlay({
 		if (step.targets.length === 0) return;
 		const started = Date.now();
 		const timer = window.setInterval(() => {
-			for (const name of step.targets) openRowOf(name);
+			// Found again once the row has its new height.
+			if (step.targets.some(openRowOf)) return;
 			const found = step.targets.map(visible).find(Boolean) ?? null;
 			if (found) {
 				window.clearInterval(timer);
