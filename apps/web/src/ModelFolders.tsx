@@ -5,14 +5,14 @@ import type {
 } from "@hatchlight/core/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { Row } from "@/components/row";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useCan } from "./Accounts";
 import { api } from "./api";
 import { type I18n, useI18n } from "./i18n";
-import { ConfirmButton, LABEL, SECTION } from "./Training";
+import { ConfirmButton } from "./Training";
 
 export function appText(t: I18n["t"], app: ModelFolderApp | null): string {
 	switch (app) {
@@ -72,7 +72,7 @@ function FolderRow({ folder }: { folder: ModelFolder }) {
 		tooLarge > 0 && t("folders.skipped.tooLarge", { count: tooLarge }),
 	].filter((reason): reason is string => typeof reason === "string");
 	return (
-		<li className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-bg/60 px-4 py-3">
+		<li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line py-3">
 			<div className="min-w-0 flex-1 basis-60">
 				{/* Only those who change the folders see where they are. */}
 				<p className="truncate font-mono text-sm" title={folder.path}>
@@ -122,7 +122,7 @@ function FolderRow({ folder }: { folder: ModelFolder }) {
  * whose models are used where they are, and installs found to add.
  */
 export function ModelFolders() {
-	const { t, explain } = useI18n();
+	const { t, explain, number } = useI18n();
 	const can = useCan();
 	const id = useId();
 	const refresh = useRefresh();
@@ -152,115 +152,111 @@ export function ModelFolders() {
 	});
 	const linked = folders.data ?? [];
 	return (
-		<Card className={SECTION}>
-			<CardHeader className="flex flex-wrap items-start justify-between gap-4">
-				<div className="flex max-w-2xl flex-col gap-2">
-					<h2 className={LABEL}>{t("folders.title")}</h2>
-					<p className="text-sm leading-relaxed text-dim">
-						{t("folders.intro")}
-					</p>
-				</div>
-				{can.admin && (
-					<div className="flex flex-wrap gap-2">
-						{linked.length > 0 && (
-							<Button
-								variant="outline"
-								onClick={() => rescan.mutate()}
-								disabled={rescan.isPending}
-							>
-								{t("folders.rescan")}
-							</Button>
-						)}
-						{!adding && (
-							<Button variant="secondary" onClick={() => setAdding(true)}>
-								{t("folders.add")}
-							</Button>
-						)}
-					</div>
-				)}
-			</CardHeader>
-			<CardContent className="flex flex-col gap-3 empty:hidden">
-				{can.admin &&
-					suggestions.data?.map((found) => (
-						<div
-							key={found.path}
-							className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-dashed border-line px-4 py-3"
+		<Row
+			heading="h2"
+			keepMounted
+			title={t("folders.title")}
+			aside={folders.data ? number(linked.length) : undefined}
+		>
+			<p className="text-sm leading-relaxed text-dim">{t("folders.intro")}</p>
+			{can.admin && (
+				<div className="flex flex-wrap gap-2">
+					{linked.length > 0 && (
+						<Button
+							variant="outline"
+							onClick={() => rescan.mutate()}
+							disabled={rescan.isPending}
 						>
-							<p className="min-w-0 flex-1 basis-60 text-sm">
-								{t("folders.found", {
-									app: appText(t, found.app),
-									path: found.path,
-								})}
-							</p>
-							<Button
-								variant="secondary"
-								onClick={() => add.mutate(found.path)}
-								disabled={add.isPending}
-								aria-label={t("folders.useNamed", { path: found.path })}
-							>
-								{t("folders.use")}
-							</Button>
-						</div>
-					))}
-				{adding && (
-					<form
-						className="flex flex-col gap-3"
-						onSubmit={(event) => {
-							event.preventDefault();
-							add.mutate(path);
-						}}
+							{t("folders.rescan")}
+						</Button>
+					)}
+					{!adding && (
+						<Button variant="secondary" onClick={() => setAdding(true)}>
+							{t("folders.add")}
+						</Button>
+					)}
+				</div>
+			)}
+			{can.admin &&
+				suggestions.data?.map((found) => (
+					<div
+						key={found.path}
+						className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-dashed border-line px-4 py-3"
 					>
-						<Label htmlFor={`${id}-path`} className="text-dim">
-							{t("folders.pathLabel")}
-						</Label>
-						<Input
-							id={`${id}-path`}
-							value={path}
-							onChange={(event) => setPath(event.target.value)}
-							spellCheck={false}
-							autoFocus
-							className="h-10 font-mono"
-						/>
-						<p className="text-xs leading-relaxed text-dim">
-							{t("folders.pathHint")}
+						<p className="min-w-0 flex-1 basis-60 text-sm">
+							{t("folders.found", {
+								app: appText(t, found.app),
+								path: found.path,
+							})}
 						</p>
-						<div className="flex flex-wrap gap-2">
-							<Button type="submit" disabled={add.isPending || !path.trim()}>
-								{t("folders.use")}
-							</Button>
-							<Button
-								variant="outline"
-								onClick={() => {
-									setAdding(false);
-									add.reset();
-								}}
-							>
-								{t("common.cancel")}
-							</Button>
-						</div>
-					</form>
-				)}
-				{(add.isPending || rescan.isPending) && (
-					<p className="text-sm text-dim" role="status">
-						{t("folders.reading")}
+						<Button
+							variant="secondary"
+							onClick={() => add.mutate(found.path)}
+							disabled={add.isPending}
+							aria-label={t("folders.useNamed", { path: found.path })}
+						>
+							{t("folders.use")}
+						</Button>
+					</div>
+				))}
+			{adding && (
+				<form
+					className="flex flex-col gap-3"
+					onSubmit={(event) => {
+						event.preventDefault();
+						add.mutate(path);
+					}}
+				>
+					<Label htmlFor={`${id}-path`} className="text-dim">
+						{t("folders.pathLabel")}
+					</Label>
+					<Input
+						id={`${id}-path`}
+						value={path}
+						onChange={(event) => setPath(event.target.value)}
+						spellCheck={false}
+						autoFocus
+						className="h-10 font-mono"
+					/>
+					<p className="text-xs leading-relaxed text-dim">
+						{t("folders.pathHint")}
 					</p>
-				)}
-				{(add.error || rescan.error || folders.error) && (
-					<p className="text-sm text-danger">
-						{explain(add.error ?? rescan.error ?? folders.error)}
-					</p>
-				)}
-				{folders.data && linked.length === 0 && !adding && (
-					<p className="text-sm text-dim">{t("folders.empty")}</p>
-				)}
-				{linked.length > 0 && (
-					<ul className="flex flex-col gap-2">
-						{linked.map((folder) => (
-							<FolderRow key={folder.id} folder={folder} />
-						))}
-					</ul>
-				)}
-			</CardContent>
-		</Card>
+					<div className="flex flex-wrap gap-2">
+						<Button type="submit" disabled={add.isPending || !path.trim()}>
+							{t("folders.use")}
+						</Button>
+						<Button
+							variant="outline"
+							onClick={() => {
+								setAdding(false);
+								add.reset();
+							}}
+						>
+							{t("common.cancel")}
+						</Button>
+					</div>
+				</form>
+			)}
+			{(add.isPending || rescan.isPending) && (
+				<p className="text-sm text-dim" role="status">
+					{t("folders.reading")}
+				</p>
+			)}
+			{(add.error || rescan.error || folders.error) && (
+				<p className="text-sm text-danger">
+					{explain(add.error ?? rescan.error ?? folders.error)}
+				</p>
+			)}
+			{folders.data && linked.length === 0 && !adding && (
+				<p className="text-sm text-dim">{t("folders.empty")}</p>
+			)}
+			{linked.length > 0 && (
+				<ul className="flex flex-col gap-2">
+					{linked.map((folder) => (
+						<FolderRow key={folder.id} folder={folder} />
+					))}
+				</ul>
+			)}
+		</Row>
 	);
 }

@@ -1,8 +1,8 @@
 import type { CheckpointInfo } from "@hatchlight/core/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
+import { Row } from "@/components/row";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -21,7 +21,7 @@ import { useCan } from "./Accounts";
 import { useI18n } from "./i18n";
 import { baseText } from "./Loras";
 import { LinkedLabel } from "./ModelFolders";
-import { ConfirmButton, LABEL, SECTION } from "./Training";
+import { ConfirmButton } from "./Training";
 
 /** One model added by hand: how it runs, and a way to delete it. */
 function CheckpointRow({ checkpoint }: { checkpoint: CheckpointInfo }) {
@@ -63,7 +63,7 @@ function CheckpointRow({ checkpoint }: { checkpoint: CheckpointInfo }) {
 		})),
 	];
 	return (
-		<li className="flex flex-col gap-4 rounded-xl border border-line bg-bg/60 p-4">
+		<li className="flex flex-col gap-4 border-t border-line py-4">
 			<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
 				<div className="min-w-0 flex-1 basis-60">
 					<p className="truncate font-medium" title={checkpoint.name}>
@@ -180,7 +180,8 @@ function CheckpointRow({ checkpoint }: { checkpoint: CheckpointInfo }) {
 
 /** Whole models added from a file: community fine-tunes of SDXL or SD 1.5. */
 export function CheckpointShelf() {
-	const { t, bytes, explain } = useI18n();
+	const i18n = useI18n();
+	const { t, bytes, explain } = i18n;
 	const can = useCan();
 	const client = useQueryClient();
 	const checkpoints = useQuery({
@@ -200,15 +201,19 @@ export function CheckpointShelf() {
 	});
 	const adding = add.isPending ? add.variables : null;
 	return (
-		<Card className={SECTION}>
-			<CardHeader className="flex flex-wrap items-start justify-between gap-4">
-				<div className="flex max-w-2xl flex-col gap-2">
-					<h2 className={LABEL}>{t("checkpoints.title")}</h2>
-					<p className="text-sm leading-relaxed text-dim">
-						{t("checkpoints.intro")}
-					</p>
-				</div>
-				{can.admin && (
+		<Row
+			heading="h2"
+			keepMounted
+			title={t("checkpoints.title")}
+			aside={
+				checkpoints.data ? i18n.number(checkpoints.data.length) : undefined
+			}
+		>
+			<p className="text-sm leading-relaxed text-dim">
+				{t("checkpoints.intro")}
+			</p>
+			{can.admin && (
+				<div>
 					<Button
 						variant="secondary"
 						onClick={() => input.current?.click()}
@@ -216,49 +221,45 @@ export function CheckpointShelf() {
 					>
 						{t("checkpoints.add")}
 					</Button>
-				)}
-				<input
-					ref={input}
-					type="file"
-					accept=".safetensors"
-					hidden
-					onChange={(event) => {
-						const file = event.target.files?.[0];
-						event.target.value = "";
-						if (file) add.mutate(file);
-					}}
-				/>
-			</CardHeader>
-			<CardContent className="flex flex-col gap-3 empty:hidden">
-				{adding && (
-					<p className="text-sm text-dim" role="status">
-						{t("checkpoints.adding", {
-							name: adding.name,
-							size: bytes(adding.size),
-						})}
-					</p>
-				)}
-				{add.error && (
-					<p className="text-sm text-danger">{explain(add.error)}</p>
-				)}
-				{checkpoints.error && (
-					<p className="text-sm text-danger">{explain(checkpoints.error)}</p>
-				)}
-				{checkpoints.data && checkpoints.data.length === 0 && !adding && (
-					<p className="text-sm text-dim">{t("checkpoints.empty")}</p>
-				)}
-				{checkpoints.data && checkpoints.data.length > 0 && (
-					<ul className="flex flex-col gap-2">
-						{checkpoints.data.map((checkpoint) => (
-							// Settings changed elsewhere start the row anew.
-							<CheckpointRow
-								key={`${checkpoint.id}:${checkpoint.steps}:${checkpoint.cfgScale}:${checkpoint.clipSkip}`}
-								checkpoint={checkpoint}
-							/>
-						))}
-					</ul>
-				)}
-			</CardContent>
-		</Card>
+				</div>
+			)}
+			<input
+				ref={input}
+				type="file"
+				accept=".safetensors"
+				hidden
+				onChange={(event) => {
+					const file = event.target.files?.[0];
+					event.target.value = "";
+					if (file) add.mutate(file);
+				}}
+			/>
+			{adding && (
+				<p className="text-sm text-dim" role="status">
+					{t("checkpoints.adding", {
+						name: adding.name,
+						size: bytes(adding.size),
+					})}
+				</p>
+			)}
+			{add.error && <p className="text-sm text-danger">{explain(add.error)}</p>}
+			{checkpoints.error && (
+				<p className="text-sm text-danger">{explain(checkpoints.error)}</p>
+			)}
+			{checkpoints.data && checkpoints.data.length === 0 && !adding && (
+				<p className="text-sm text-dim">{t("checkpoints.empty")}</p>
+			)}
+			{checkpoints.data && checkpoints.data.length > 0 && (
+				<ul className="flex flex-col gap-2">
+					{checkpoints.data.map((checkpoint) => (
+						// Settings changed elsewhere start the row anew.
+						<CheckpointRow
+							key={`${checkpoint.id}:${checkpoint.steps}:${checkpoint.cfgScale}:${checkpoint.clipSkip}`}
+							checkpoint={checkpoint}
+						/>
+					))}
+				</ul>
+			)}
+		</Row>
 	);
 }

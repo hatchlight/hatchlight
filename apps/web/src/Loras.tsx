@@ -7,8 +7,8 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDownIcon, XIcon } from "lucide-react";
 import { useId, useRef } from "react";
+import { Row } from "@/components/row";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
 	Collapsible,
 	CollapsibleContent,
@@ -27,7 +27,7 @@ import { useCan } from "./Accounts";
 import { api, useDemo } from "./api";
 import { type I18n, useI18n } from "./i18n";
 import { LinkedLabel } from "./ModelFolders";
-import { ConfirmButton, LABEL, SECTION, TrainPanel } from "./Training";
+import { ConfirmButton, TrainPanel } from "./Training";
 
 /** A LoRA chosen for the next picture, and how strongly. */
 export interface ChosenLora {
@@ -67,7 +67,7 @@ function LoraRow({ lora, models }: { lora: LoraInfo; models: ModelSpec[] }) {
 	});
 	const takers = models.filter((m) => m.capabilities.loraBase === lora.base);
 	return (
-		<li className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-bg/60 px-4 py-3">
+		<li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line py-3">
 			<div className="min-w-0 flex-1 basis-60">
 				<p className="truncate font-medium" title={lora.name}>
 					{lora.name}
@@ -118,7 +118,8 @@ function LoraRow({ lora, models }: { lora: LoraInfo; models: ModelSpec[] }) {
 
 /** The LoRAs kept here, and a way to add one from a file. */
 export function LoraShelf() {
-	const { t, bytes, explain } = useI18n();
+	const i18n = useI18n();
+	const { t, bytes, explain } = i18n;
 	const loras = useLoras();
 	const models = useQuery({ queryKey: ["models"], queryFn: api.models });
 	const input = useRef<HTMLInputElement>(null);
@@ -130,84 +131,81 @@ export function LoraShelf() {
 	const adding = add.isPending ? add.variables : null;
 	const can = useCan();
 	return (
-		<Card data-tour="lora-shelf" className={SECTION}>
-			<Collapsible className="flex flex-col gap-5">
-				<CardHeader className="flex flex-wrap items-start justify-between gap-4">
-					<div className="flex max-w-2xl flex-col gap-2">
-						<h2 className={LABEL}>{t("loras.title")}</h2>
-						<p className="text-sm leading-relaxed text-dim">
-							{t("loras.intro")}
-						</p>
-					</div>
-					<div className={cn("flex flex-wrap gap-2", !can.train && "hidden")}>
-						<CollapsibleTrigger
-							render={
-								<Button
-									variant="outline"
-									data-tour="lora-train"
-									className="group"
-								/>
-							}
-						>
-							{t("training.open")}
-							<ChevronDownIcon
-								aria-hidden="true"
-								className="transition-transform group-data-panel-open:rotate-180 motion-reduce:transition-none"
+		<Row
+			tour="lora-shelf"
+			heading="h2"
+			keepMounted
+			title={t("loras.title")}
+			aside={loras.data ? i18n.number(loras.data.length) : undefined}
+		>
+			<Collapsible className="flex flex-col gap-4">
+				<p className="text-sm leading-relaxed text-dim">{t("loras.intro")}</p>
+				<div className={cn("flex flex-wrap gap-2", !can.train && "hidden")}>
+					<CollapsibleTrigger
+						render={
+							<Button
+								variant="outline"
+								data-tour="lora-train"
+								className="group"
 							/>
-						</CollapsibleTrigger>
-						<Button
-							variant="secondary"
-							onClick={() => input.current?.click()}
-							disabled={adding != null}
-						>
-							{t("loras.add")}
-						</Button>
-					</div>
-					<input
-						ref={input}
-						type="file"
-						accept=".safetensors"
-						hidden
-						onChange={(event) => {
-							const file = event.target.files?.[0];
-							event.target.value = "";
-							if (file) add.mutate(file);
-						}}
-					/>
-				</CardHeader>
-				<CardContent className="flex flex-col gap-3 empty:hidden">
-					{can.train && (
-						<CollapsibleContent>
-							<TrainPanel />
-						</CollapsibleContent>
-					)}
-					{adding && (
-						<p className="text-sm text-dim" role="status">
-							{t("loras.adding", {
-								name: adding.name,
-								size: bytes(adding.size),
-							})}
-						</p>
-					)}
-					{add.error && (
-						<p className="text-sm text-danger">{explain(add.error)}</p>
-					)}
-					{loras.error && (
-						<p className="text-sm text-danger">{explain(loras.error)}</p>
-					)}
-					{loras.data && loras.data.length === 0 && !adding && (
-						<p className="text-sm text-dim">{t("loras.empty")}</p>
-					)}
-					{loras.data && loras.data.length > 0 && (
-						<ul className="flex flex-col gap-2">
-							{loras.data.map((lora) => (
-								<LoraRow key={lora.id} lora={lora} models={models.data ?? []} />
-							))}
-						</ul>
-					)}
-				</CardContent>
+						}
+					>
+						{t("training.open")}
+						<ChevronDownIcon
+							aria-hidden="true"
+							className="transition-transform group-data-panel-open:rotate-180 motion-reduce:transition-none"
+						/>
+					</CollapsibleTrigger>
+					<Button
+						variant="secondary"
+						onClick={() => input.current?.click()}
+						disabled={adding != null}
+					>
+						{t("loras.add")}
+					</Button>
+				</div>
+				<input
+					ref={input}
+					type="file"
+					accept=".safetensors"
+					hidden
+					onChange={(event) => {
+						const file = event.target.files?.[0];
+						event.target.value = "";
+						if (file) add.mutate(file);
+					}}
+				/>
+				{can.train && (
+					<CollapsibleContent>
+						<TrainPanel />
+					</CollapsibleContent>
+				)}
+				{adding && (
+					<p className="text-sm text-dim" role="status">
+						{t("loras.adding", {
+							name: adding.name,
+							size: bytes(adding.size),
+						})}
+					</p>
+				)}
+				{add.error && (
+					<p className="text-sm text-danger">{explain(add.error)}</p>
+				)}
+				{loras.error && (
+					<p className="text-sm text-danger">{explain(loras.error)}</p>
+				)}
+				{loras.data && loras.data.length === 0 && !adding && (
+					<p className="text-sm text-dim">{t("loras.empty")}</p>
+				)}
+				{loras.data && loras.data.length > 0 && (
+					<ul className="flex flex-col gap-2">
+						{loras.data.map((lora) => (
+							<LoraRow key={lora.id} lora={lora} models={models.data ?? []} />
+						))}
+					</ul>
+				)}
 			</Collapsible>
-		</Card>
+		</Row>
 	);
 }
 

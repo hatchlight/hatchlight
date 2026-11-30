@@ -42,7 +42,7 @@ import {
 import { type AgentPolicy, type AgentStatus, api, useServerMode } from "./api";
 import { useTour } from "./GuidedTour";
 import { type I18n, useI18n } from "./i18n";
-import { ModelCard, PageHeader } from "./Models";
+import { ModelRow, PageHeader } from "./Models";
 import { ConfirmButton, LABEL, SECTION } from "./Training";
 import { scopeText, TokenFacts } from "./tokens";
 
@@ -433,9 +433,9 @@ function LanguageModels({
 									)}
 								</div>
 							</div>
-							<ul className="grid gap-5 md:grid-cols-2">
+							<ul className="flex flex-col">
 								{candidates.map((model) => (
-									<ModelCard
+									<ModelRow
 										key={model.id}
 										model={model}
 										engine={view.engines.find((engine) =>

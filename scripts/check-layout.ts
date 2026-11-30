@@ -200,7 +200,18 @@ try {
 				};
 				await open("#/models", "li[id^=model-]");
 				await check("models");
-				await open("#/settings", "li[id^=model-] [data-slot=badge]");
+				// Every row open: what they hide has texts too.
+				await page.evaluate(() => {
+					for (const trigger of document.querySelectorAll<HTMLElement>(
+						"[data-row] > * > [data-slot=collapsible-trigger][aria-expanded=false]",
+					))
+						trigger.click();
+				});
+				await check("models, open");
+				await open(
+					"#/settings",
+					"li[id^=model-] [data-slot=collapsible-trigger]",
+				);
 				await check("settings");
 				await open("#/ranking", "main [data-slot=card]");
 				await check("ranking");

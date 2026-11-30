@@ -7,11 +7,10 @@ import type {
 	LocalModelTask,
 } from "@hatchlight/core/types";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CheckIcon, ChevronDownIcon, SparklesIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { Badge } from "@/components/ui/badge";
+import { Row } from "@/components/row";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
 	Collapsible,
 	CollapsibleContent,
@@ -44,25 +43,44 @@ import {
 	recommendedLocal,
 	sortLocal,
 } from "./recommend";
-import { Bar, ConfirmButton, LABEL, SECTION } from "./Training";
+import { Bar, ConfirmButton, LABEL } from "./Training";
 
-/** The top of a page: what it is about, its name and a few words on it. */
+/**
+ * The top of a page: what it is about, its name and a few words on it.
+ * `quiet` leaves the room to what is on the page.
+ */
 export function PageHeader({
 	eyebrow,
 	title,
 	intro,
+	quiet = false,
 }: {
 	eyebrow: string;
 	title: string;
 	intro: string;
+	quiet?: boolean;
 }) {
 	return (
-		<header className="flex flex-col gap-3">
-			<p className={LABEL}>{eyebrow}</p>
-			<h1 className="font-display text-4xl leading-none font-extrabold tracking-tight sm:text-5xl">
+		<header className={cn("flex flex-col", quiet ? "gap-1.5 px-2" : "gap-3")}>
+			{!quiet && <p className={LABEL}>{eyebrow}</p>}
+			<h1
+				className={cn(
+					"font-display tracking-tight",
+					quiet
+						? "text-2xl font-bold"
+						: "text-4xl leading-none font-extrabold sm:text-5xl",
+				)}
+			>
 				{title}
 			</h1>
-			<p className="max-w-2xl text-[15px] leading-relaxed text-dim">{intro}</p>
+			<p
+				className={cn(
+					"max-w-2xl leading-relaxed text-dim",
+					quiet ? "text-sm" : "text-[15px]",
+				)}
+			>
+				{intro}
+			</p>
 		</header>
 	);
 }
@@ -171,7 +189,7 @@ function Demos({ model }: { model: LocalModelStatus }) {
 				)}
 			</div>
 			{(demo.caption || demos.length > 1) && (
-				<div className="flex items-start justify-between gap-3 px-5 pt-3">
+				<div className="flex items-start justify-between gap-3 pt-1">
 					<p className="pt-2.5 text-xs leading-relaxed text-dim">
 						{demo.media === "video" && `${t("models.demo.video")} · `}
 						{demo.caption}
@@ -299,67 +317,41 @@ export function commercialText(i18n: I18n, commercial: CommercialUse): string {
 }
 
 const COMMERCIAL_STYLE: Record<CommercialUse["kind"], string> = {
-	allowed: "border-good/30 text-good",
-	limited: "border-warn/30 text-warn",
-	none: "border-danger/30 text-danger",
+	allowed: "text-good",
+	limited: "text-warn",
+	none: "text-danger",
 };
 
-const FIT_BADGE: Record<Fit, string> = {
-	gpu: "bg-good/12 text-good",
-	offload: "bg-warn/12 text-warn",
-	cpu: "bg-warn/12 text-warn",
-	none: "bg-danger/12 text-danger",
+const FIT_STYLE: Record<Fit, string> = {
+	gpu: "text-good",
+	offload: "text-warn",
+	cpu: "text-warn",
+	none: "text-danger",
 };
 
 /** How the model runs here, in a few words: the first thing to choose by. */
-function FitBadge({
-	model,
-	recommended,
-}: {
-	model: LocalModelStatus;
-	recommended: boolean;
-}) {
+function FitText({ model }: { model: LocalModelStatus }) {
 	const { t } = useI18n();
 	const fit = localFit(model);
-	if (recommended) {
-		return (
-			<Badge
-				variant="outline"
-				className="min-h-6 border-gold/40 px-2.5 text-gold"
-			>
-				<SparklesIcon aria-hidden="true" />
-				{t("models.badge.recommended")}
-			</Badge>
-		);
-	}
 	// Language models are made to run on the processor: that is no warning.
 	const writes = model.media === "text" && fit === "cpu";
-	const text = writes
-		? t("models.badge.cpuText")
-		: fit === "gpu"
-			? t("models.badge.great")
-			: fit === "offload"
-				? t("models.badge.slow")
-				: fit === "cpu"
-					? t("models.badge.cpu")
-					: t("models.badge.none");
 	return (
-		<Badge
-			className={cn(
-				"min-h-6 px-2.5 font-normal",
-				FIT_BADGE[writes ? "gpu" : fit],
-			)}
-		>
-			<span
-				aria-hidden="true"
-				className="size-1.5 shrink-0 rounded-full bg-current"
-			/>
-			{text}
-		</Badge>
+		<span className={FIT_STYLE[writes ? "gpu" : fit]}>
+			{writes
+				? t("models.badge.cpuText")
+				: fit === "gpu"
+					? t("models.badge.great")
+					: fit === "offload"
+						? t("models.badge.slow")
+						: fit === "cpu"
+							? t("models.badge.cpu")
+							: t("models.badge.none")}
+		</span>
 	);
 }
 
-export function ModelCard({
+/** A model on one line; what it is, makes and takes is inside. */
+export function ModelRow({
 	model,
 	engine,
 	freeBytes,
@@ -428,259 +420,253 @@ export function ModelCard({
 				.join(" · ");
 
 	return (
-		<li id={`model-${model.id}`} className="flex scroll-mt-8">
-			<Card
-				className={cn(
-					"w-full gap-0 rounded-2xl py-0 ring-line",
-					focused && "ring-2 ring-gold",
-				)}
-			>
-				{/* Language models write: they have no pictures to show. */}
-				{model.media !== "text" && <Demos model={model} />}
-				<div className="flex flex-1 flex-col gap-4 p-5">
-					<div className="flex flex-wrap gap-1.5">
+		<li
+			id={`model-${model.id}`}
+			className={cn(
+				"min-w-0 scroll-mt-8",
+				focused && "rounded-lg ring-2 ring-gold",
+			)}
+		>
+			<Row
+				defaultOpen={focused}
+				title={
+					<>
+						<span className="font-medium">{model.name}</span>{" "}
+						<span className="text-[13px] text-dim">
+							{model.media === "video"
+								? t("models.media.video")
+								: model.media === "text"
+									? t("models.media.text")
+									: t("models.media.image")}
+						</span>
+					</>
+				}
+				aside={
+					<>
 						{badges}
-						<FitBadge model={model} recommended={recommended} />
-						<Badge
-							variant="outline"
-							className={cn(
-								"min-h-6 px-2.5 font-normal",
-								COMMERCIAL_STYLE[model.commercial.kind],
-							)}
-						>
-							{commercialText(i18n, model.commercial)}
-						</Badge>
-					</div>
-					<div>
-						<div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-							<h3 className="font-display text-xl font-bold tracking-tight">
-								{model.name}
-							</h3>
-							<span
-								className={`font-mono text-xs ${installed ? "text-good" : "text-dim"}`}
-							>
-								{installed
-									? t("models.installed")
-									: model.media === "video"
-										? t("models.media.video")
-										: model.media === "text"
-											? t("models.media.text")
-											: t("models.media.image")}
-							</span>
-						</div>
-						<p className="mt-1 text-xs text-dim">
-							{model.author} ·{" "}
-							<a
-								href={model.licenseUrl}
-								target="_blank"
-								rel="noreferrer"
-								className="py-1.5 underline underline-offset-2 hover:text-ink"
-							>
-								{model.license}
-							</a>{" "}
-							·{" "}
-							<a
-								href={model.homepage}
-								target="_blank"
-								rel="noreferrer"
-								className="py-1.5 underline underline-offset-2 hover:text-ink"
-							>
-								{t("models.page")}
-							</a>
-						</p>
-					</div>
-					<p className="text-sm leading-relaxed text-soft">
-						{summaryOf(t, model)}
-					</p>
-					<ul
-						aria-label={t("models.task.label")}
-						className="flex flex-wrap gap-1.5"
-					>
-						{model.tasks.map((task) => (
-							<li
-								key={task}
-								className="rounded-md bg-panel-2 px-2 py-0.5 font-mono text-[11px] text-dim"
-							>
-								{taskText(t, task)}
-							</li>
-						))}
-					</ul>
-
-					{variant ? (
-						<div className="flex flex-col gap-1 border-t border-line pt-4">
-							<p>
-								<span className="font-mono text-lg">{bytes(model.size)}</span>{" "}
-								<span className="text-sm text-dim">{note}</span>
+						{installed ? (
+							<span className="text-good">{t("models.installed")}</span>
+						) : recommended ? (
+							<span className="text-gold">{t("models.badge.recommended")}</span>
+						) : (
+							<FitText model={model} />
+						)}
+						<span className="font-mono text-xs">{bytes(model.size)}</span>
+					</>
+				}
+				always={
+					<>
+						{active && <Progress model={model} />}
+						{installed && !model.ready && !active && (
+							<p className="text-sm text-danger">{t("models.engineMissing")}</p>
+						)}
+						{model.error && !active && (
+							<p className="text-sm text-danger">
+								{t("models.installStopped", {
+									error: explain({
+										message: model.error,
+										code: model.errorCode,
+										params: model.errorParams,
+									}),
+								})}
 							</p>
-							<p className="text-sm">
-								<span className="font-medium">{variant.label}</span>{" "}
-								<span
-									className={
-										variant.fit === "gpu" || writes(variant.fit)
-											? "text-dim"
-											: "text-danger"
-									}
+						)}
+						{error && <p className="text-sm text-danger">{explain(error)}</p>}
+						{active && can.admin && (
+							<div>
+								<Button
+									variant="outline"
+									onClick={() => cancel.mutate()}
+									disabled={cancel.isPending}
 								>
-									·{" "}
-									{writes(variant.fit)
-										? t("models.fit.cpuText")
-										: fitText(t, variant.fit)}
-								</span>
-							</p>
-							<Collapsible className="text-xs text-dim">
-								<CollapsibleTrigger className="group -ml-2 inline-flex h-10 items-center gap-1.5 rounded-lg px-2 outline-none hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50">
-									{t("models.files", { count: variant.files.length })}
-									{model.variants.length > 1 &&
-										` · ${t("models.versions", { count: model.variants.length })}`}
-									<ChevronDownIcon
-										aria-hidden="true"
-										className="size-3.5 transition-transform group-data-panel-open:rotate-180 motion-reduce:transition-none"
-									/>
-								</CollapsibleTrigger>
-								<CollapsibleContent>
-									<ul className="flex flex-col gap-1 font-mono">
-										{variant.files.map((file) => (
+									{model.state === "queued"
+										? t("common.cancel")
+										: t("models.pause")}
+								</Button>
+							</div>
+						)}
+					</>
+				}
+			>
+				<p className="text-sm leading-relaxed text-soft">
+					{summaryOf(t, model)}
+				</p>
+				<p className="text-[13px] text-dim">
+					{model.tasks.map((task) => taskText(t, task)).join(" · ")}
+				</p>
+				{/* Language models write: they have no pictures to show. */}
+				{model.media !== "text" && model.demos.length > 0 && (
+					<div className="max-w-lg overflow-hidden rounded-xl">
+						<Demos model={model} />
+					</div>
+				)}
+				<p className="text-[13px] text-dim">
+					{model.author} ·{" "}
+					<a
+						href={model.licenseUrl}
+						target="_blank"
+						rel="noreferrer"
+						className="py-1.5 underline underline-offset-2 hover:text-ink"
+					>
+						{model.license}
+					</a>{" "}
+					·{" "}
+					<span className={COMMERCIAL_STYLE[model.commercial.kind]}>
+						{commercialText(i18n, model.commercial)}
+					</span>{" "}
+					·{" "}
+					<a
+						href={model.homepage}
+						target="_blank"
+						rel="noreferrer"
+						className="py-1.5 underline underline-offset-2 hover:text-ink"
+					>
+						{t("models.page")}
+					</a>
+				</p>
+
+				{variant ? (
+					<div className="flex flex-col gap-1">
+						<p>
+							<span className="font-mono text-lg">{bytes(model.size)}</span>{" "}
+							<span className="text-sm text-dim">{note}</span>
+						</p>
+						<p className="text-sm">
+							<span className="font-medium">{variant.label}</span>{" "}
+							<span
+								className={
+									variant.fit === "gpu" || writes(variant.fit)
+										? "text-dim"
+										: "text-danger"
+								}
+							>
+								·{" "}
+								{writes(variant.fit)
+									? t("models.fit.cpuText")
+									: fitText(t, variant.fit)}
+							</span>
+						</p>
+						<Collapsible className="text-xs text-dim">
+							<CollapsibleTrigger className="group -ml-2 inline-flex h-10 items-center gap-1.5 rounded-lg px-2 outline-none hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50">
+								{t("models.files", { count: variant.files.length })}
+								{model.variants.length > 1 &&
+									` · ${t("models.versions", { count: model.variants.length })}`}
+								<ChevronDownIcon
+									aria-hidden="true"
+									className="size-3.5 transition-transform group-data-panel-open:rotate-180 motion-reduce:transition-none"
+								/>
+							</CollapsibleTrigger>
+							<CollapsibleContent>
+								<ul className="flex flex-col gap-1 font-mono">
+									{variant.files.map((file) => (
+										<li key={file.name} className="flex justify-between gap-4">
+											<span className="min-w-0 truncate" title={file.name}>
+												{file.name}
+											</span>
+											<span className="shrink-0">
+												{bytes(file.size)}
+												{file.present && ` · ${t("models.onDisk")}`}
+											</span>
+										</li>
+									))}
+								</ul>
+								{model.variants.length > 1 && (
+									<ul className="mt-3 flex flex-col gap-2">
+										{model.variants.map((other) => (
 											<li
-												key={file.name}
-												className="flex justify-between gap-4"
+												key={other.id}
+												className="flex flex-wrap items-center justify-between gap-2"
 											>
-												<span className="min-w-0 truncate" title={file.name}>
-													{file.name}
+												<span>
+													<span className="text-ink">{other.label}</span> ·{" "}
+													{bytes(other.size)} ·{" "}
+													{writes(other.fit)
+														? t("models.fit.cpuText")
+														: fitText(t, other.fit)}
+													{other.id === model.variant &&
+														` · ${installed ? t("models.variantInstalled") : t("models.recommended")}`}
 												</span>
-												<span className="shrink-0">
-													{bytes(file.size)}
-													{file.present && ` · ${t("models.onDisk")}`}
-												</span>
+												{can.admin &&
+													!installed &&
+													!active &&
+													others.includes(other) && (
+														<Button
+															variant="outline"
+															onClick={() => install.mutate(other.id)}
+															disabled={install.isPending}
+														>
+															{t("models.installVersion")}
+														</Button>
+													)}
 											</li>
 										))}
 									</ul>
-									{model.variants.length > 1 && (
-										<ul className="mt-3 flex flex-col gap-2">
-											{model.variants.map((other) => (
-												<li
-													key={other.id}
-													className="flex flex-wrap items-center justify-between gap-2"
-												>
-													<span>
-														<span className="text-ink">{other.label}</span> ·{" "}
-														{bytes(other.size)} ·{" "}
-														{writes(other.fit)
-															? t("models.fit.cpuText")
-															: fitText(t, other.fit)}
-														{other.id === model.variant &&
-															` · ${installed ? t("models.variantInstalled") : t("models.recommended")}`}
-													</span>
-													{can.admin &&
-														!installed &&
-														!active &&
-														others.includes(other) && (
-															<Button
-																variant="outline"
-																onClick={() => install.mutate(other.id)}
-																disabled={install.isPending}
-															>
-																{t("models.installVersion")}
-															</Button>
-														)}
-												</li>
-											))}
-										</ul>
-									)}
-								</CollapsibleContent>
-							</Collapsible>
-						</div>
-					) : (
-						<p className="text-sm text-danger">{t("models.noVersion")}</p>
-					)}
-
-					{installed && !model.ready && !active && (
-						<p className="text-sm text-danger">{t("models.engineMissing")}</p>
-					)}
-					{active && <Progress model={model} />}
-					{model.error && !active && (
-						<p className="text-sm text-danger">
-							{t("models.installStopped", {
-								error: explain({
-									message: model.error,
-									code: model.errorCode,
-									params: model.errorParams,
-								}),
-							})}
-						</p>
-					)}
-					{error && <p className="text-sm text-danger">{explain(error)}</p>}
-					{variant && !installed && !active && !fits && (
-						<p className="text-sm text-danger">
-							{t("models.notEnoughSpace", {
-								needed: bytes(toDownload),
-								free: bytes(freeBytes),
-							})}
-						</p>
-					)}
-
-					{!can.admin && !installed && !active && (
-						<p className="mt-auto pt-1 text-sm text-dim">
-							{t("models.askAdmin")}
-						</p>
-					)}
-					<div
-						className={cn(
-							"mt-auto flex flex-wrap gap-2 pt-1",
-							!can.admin && "hidden",
-						)}
-					>
-						{installed && !model.ready && !active && (
-							<Button
-								variant="aurora"
-								onClick={() => install.mutate(undefined)}
-								disabled={install.isPending}
-							>
-								{t("models.installEngine")}
-							</Button>
-						)}
-						{variant && !installed && !active && (
-							<Button
-								variant="aurora"
-								onClick={() => install.mutate(undefined)}
-								disabled={!fits || install.isPending}
-							>
-								{partial > 0 ? t("models.resume") : t("models.install")}
-							</Button>
-						)}
-						{active && (
-							<Button
-								variant="outline"
-								onClick={() => cancel.mutate()}
-								disabled={cancel.isPending}
-							>
-								{model.state === "queued"
-									? t("common.cancel")
-									: t("models.pause")}
-							</Button>
-						)}
-						{(installed || partial > 0) && !active && (
-							<ConfirmButton
-								label={installed ? t("models.delete") : t("models.discard")}
-								question={
-									installed
-										? t("models.deleteConfirm", {
-												model: model.name,
-												size: bytes(model.reclaimableBytes),
-											})
-										: t("models.discardConfirm", {
-												model: model.name,
-												size: bytes(partial),
-											})
-								}
-								confirm={installed ? t("models.delete") : t("models.discard")}
-								disabled={remove.isPending}
-								onConfirm={() => remove.mutate()}
-							/>
-						)}
+								)}
+							</CollapsibleContent>
+						</Collapsible>
 					</div>
-					{actions}
+				) : (
+					<p className="text-sm text-danger">{t("models.noVersion")}</p>
+				)}
+
+				{variant && !installed && !active && !fits && (
+					<p className="text-sm text-danger">
+						{t("models.notEnoughSpace", {
+							needed: bytes(toDownload),
+							free: bytes(freeBytes),
+						})}
+					</p>
+				)}
+
+				{!can.admin && !installed && !active && (
+					<p className="text-sm text-dim">{t("models.askAdmin")}</p>
+				)}
+				<div
+					className={cn(
+						"flex flex-wrap gap-2 empty:hidden",
+						!can.admin && "hidden",
+					)}
+				>
+					{installed && !model.ready && !active && (
+						<Button
+							variant="aurora"
+							onClick={() => install.mutate(undefined)}
+							disabled={install.isPending}
+						>
+							{t("models.installEngine")}
+						</Button>
+					)}
+					{variant && !installed && !active && (
+						<Button
+							variant="aurora"
+							onClick={() => install.mutate(undefined)}
+							disabled={!fits || install.isPending}
+						>
+							{partial > 0 ? t("models.resume") : t("models.install")}
+						</Button>
+					)}
+					{(installed || partial > 0) && !active && (
+						<ConfirmButton
+							label={installed ? t("models.delete") : t("models.discard")}
+							question={
+								installed
+									? t("models.deleteConfirm", {
+											model: model.name,
+											size: bytes(model.reclaimableBytes),
+										})
+									: t("models.discardConfirm", {
+											model: model.name,
+											size: bytes(partial),
+										})
+							}
+							confirm={installed ? t("models.delete") : t("models.discard")}
+							disabled={remove.isPending}
+							onConfirm={() => remove.mutate()}
+						/>
+					)}
 				</div>
-			</Card>
+				{actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+			</Row>
 		</li>
 	);
 }
@@ -700,77 +686,88 @@ function Machine({ view }: { view: LocalModelsView }) {
 	const can = useCan();
 	const { t, bytes } = useI18n();
 	const { hardware, engines, disk } = view;
+	const live = useFolderMove();
+	const moving = live !== null || disk.moving != null;
 	const gpu = hardware.gpus.toSorted(
 		(a, b) => b.memoryBytes - a.memoryBytes,
 	)[0];
 	return (
-		<Card data-tour="models-machine" className={SECTION}>
-			<CardContent>
-				<dl className="grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-[2fr_2fr_1fr_1fr]">
-					<div className="flex flex-col gap-2">
-						<dt className={LABEL}>{t("models.machine.computer")}</dt>
-						<dd className="text-sm leading-relaxed">
-							{gpu
-								? `${gpu.name} · ${bytes(gpu.memoryBytes)}`
-								: t("models.machine.noGpu")}
-							<span className="text-dim">
-								{" "}
-								·{" "}
-								{t("models.machine.memory", {
-									size: bytes(hardware.memoryBytes),
-								})}
-								{hardware.wsl && " · WSL"}
+		<Row
+			tour="models-machine"
+			heading="h2"
+			// Moving the models, or failing to, is not hidden.
+			defaultOpen={moving || disk.moveError != null || engines.length === 0}
+			title={
+				gpu
+					? `${gpu.name} · ${bytes(gpu.memoryBytes)}`
+					: t("models.machine.noGpu")
+			}
+			aside={`${t("models.disk.free")}: ${bytes(disk.freeBytes)}`}
+		>
+			<dl className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
+				<div className="flex flex-col gap-2">
+					<dt className={LABEL}>{t("models.machine.computer")}</dt>
+					<dd className="text-sm leading-relaxed">
+						{gpu
+							? `${gpu.name} · ${bytes(gpu.memoryBytes)}`
+							: t("models.machine.noGpu")}
+						<span className="text-dim">
+							{" "}
+							·{" "}
+							{t("models.machine.memory", {
+								size: bytes(hardware.memoryBytes),
+							})}
+							{hardware.wsl && " · WSL"}
+						</span>
+					</dd>
+				</div>
+				<div className="flex flex-col gap-2">
+					<dt className={LABEL}>{t("models.machine.engine")}</dt>
+					<dd className="text-sm leading-relaxed">
+						{engines.length === 0 ? (
+							<span className="text-danger">
+								{t("models.machine.noEngine")}
 							</span>
-						</dd>
-					</div>
-					<div className="flex flex-col gap-2">
-						<dt className={LABEL}>{t("models.machine.engine")}</dt>
-						<dd className="text-sm leading-relaxed">
-							{engines.length === 0 ? (
-								<span className="text-danger">
-									{t("models.machine.noEngine")}
-								</span>
-							) : (
-								engines.map((engine) => (
-									<span key={engine.engine} className="block">
-										{engine.name} ·{" "}
-										{engine.backend === "cpu"
-											? t("models.machine.cpu")
-											: BACKEND_NAMES[engine.backend]}
-										{engine.throughWindows && ` ${t("models.machine.windows")}`}
-										<span className="text-dim">
-											{" "}
-											·{" "}
-											{engine.installed
-												? t("models.machine.engineInstalled", {
-														size: bytes(engine.size),
-													})
-												: t("models.machine.engineLater", {
-														size: bytes(engine.size),
-													})}
-										</span>
+						) : (
+							engines.map((engine) => (
+								<span key={engine.engine} className="block">
+									{engine.name} ·{" "}
+									{engine.backend === "cpu"
+										? t("models.machine.cpu")
+										: BACKEND_NAMES[engine.backend]}
+									{engine.throughWindows && ` ${t("models.machine.windows")}`}
+									<span className="text-dim">
+										{" "}
+										·{" "}
+										{engine.installed
+											? t("models.machine.engineInstalled", {
+													size: bytes(engine.size),
+												})
+											: t("models.machine.engineLater", {
+													size: bytes(engine.size),
+												})}
 									</span>
-								))
-							)}
-						</dd>
-					</div>
-					<div className="flex flex-col gap-2">
-						<dt className={LABEL}>{t("models.disk.used")}</dt>
-						<dd className="font-mono text-lg">
-							{disk.usedBytes > 0
-								? bytes(disk.usedBytes)
-								: t("models.disk.nothing")}
-						</dd>
-					</div>
-					<div className="flex flex-col gap-2">
-						<dt className={LABEL}>{t("models.disk.free")}</dt>
-						<dd className="font-mono text-lg">{bytes(disk.freeBytes)}</dd>
-					</div>
-					{/* Where the server keeps its files is for those who run it. */}
-					{can.admin && <Folder disk={disk} />}
-				</dl>
-			</CardContent>
-		</Card>
+								</span>
+							))
+						)}
+					</dd>
+				</div>
+				<div className="flex flex-col gap-2">
+					<dt className={LABEL}>{t("models.disk.used")}</dt>
+					<dd className="font-mono text-lg">
+						{disk.usedBytes > 0
+							? bytes(disk.usedBytes)
+							: t("models.disk.nothing")}
+					</dd>
+				</div>
+				<div className="flex flex-col gap-2">
+					<dt className={LABEL}>{t("models.disk.free")}</dt>
+					<dd className="font-mono text-lg">{bytes(disk.freeBytes)}</dd>
+				</div>
+				{/* Where the server keeps its files is for those who run it. */}
+				{can.admin && <Folder disk={disk} />}
+			</dl>
+		</Row>
 	);
 }
 
@@ -807,9 +804,9 @@ function categoryBody(t: I18n["t"], category: LocalCategory): string {
 	}
 }
 
-/** A pill to narrow the catalog with, filled in while it is on. */
+/** What narrows the catalog, quiet until it is on. */
 const CHIP =
-	"h-10 rounded-full border border-line px-4 font-normal text-dim hover:text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-bg aria-pressed:hover:bg-ink/90 aria-pressed:hover:text-bg";
+	"min-h-10 rounded-lg px-3 font-normal text-dim hover:text-ink aria-pressed:bg-panel-2 aria-pressed:text-ink";
 
 const ALL_CATEGORIES = ["all", ...CATEGORIES] as const;
 
@@ -835,17 +832,16 @@ function Catalog({ view, focus }: { view: LocalModelsView; focus?: string }) {
 		setFilter((current) => ({ ...current, ...change }));
 	const count = (category: LocalCategory | "all") =>
 		filterLocal(makers, { ...filter, category }).length;
-	// All shelves at once group models by their main use; one shelf lists
-	// every model that can do its job.
-	const shelves =
+	// All of them come by their main use; one category lists every model that
+	// can do its job.
+	const ordered =
 		filter.category === "all"
-			? CATEGORIES.map((category) => ({
-					category,
-					models: shown.filter((m) => categoryOf(m) === category),
-				}))
-			: [{ category: filter.category, models: shown }];
-	const card = (model: LocalModelStatus) => (
-		<ModelCard
+			? CATEGORIES.flatMap((category) =>
+					shown.filter((m) => categoryOf(m) === category),
+				)
+			: shown;
+	const row = (model: LocalModelStatus) => (
+		<ModelRow
 			key={model.id}
 			model={model}
 			engine={view.engines.find((engine) =>
@@ -867,8 +863,11 @@ function Catalog({ view, focus }: { view: LocalModelsView; focus?: string }) {
 		{ key: "installed", text: t("models.filter.installed") },
 	];
 	return (
-		<div className="flex flex-col gap-10 pt-4">
-			<fieldset data-tour="models-catalog" className="flex flex-col gap-3">
+		<div className="flex flex-col gap-3">
+			<fieldset
+				data-tour="models-catalog"
+				className="flex flex-wrap items-center gap-x-4"
+			>
 				<legend className="sr-only">{t("models.filter.label")}</legend>
 				<ToggleGroup
 					value={[filter.category]}
@@ -887,7 +886,7 @@ function Catalog({ view, focus }: { view: LocalModelsView; focus?: string }) {
 						</ToggleGroupItem>
 					))}
 				</ToggleGroup>
-				<div className="flex flex-wrap gap-2">
+				<div className="flex flex-wrap">
 					{toggles.map((toggle) => (
 						<Toggle
 							key={toggle.key}
@@ -913,28 +912,17 @@ function Catalog({ view, focus }: { view: LocalModelsView; focus?: string }) {
 					</Button>
 				</p>
 			) : (
-				shelves.map(
-					(shelf) =>
-						shelf.models.length > 0 && (
-							<section
-								key={shelf.category}
-								aria-label={categoryText(t, shelf.category)}
-								className="flex flex-col gap-5"
-							>
-								<div className="flex flex-col gap-1">
-									<h2 className="font-display text-2xl font-bold tracking-tight">
-										{categoryText(t, shelf.category)}
-									</h2>
-									<p className="text-sm text-dim">
-										{categoryBody(t, shelf.category)}
-									</p>
-								</div>
-								<ul className="grid gap-5 md:grid-cols-2">
-									{shelf.models.map(card)}
-								</ul>
-							</section>
-						),
-				)
+				<section
+					aria-label={categoryText(t, filter.category)}
+					className="flex flex-col gap-2"
+				>
+					{filter.category !== "all" && (
+						<p className="px-2 text-sm text-dim">
+							{categoryBody(t, filter.category)}
+						</p>
+					)}
+					<ul className="flex flex-col">{ordered.map(row)}</ul>
+				</section>
 			)}
 		</div>
 	);
@@ -958,7 +946,7 @@ function Folder({ disk }: { disk: LocalModelsView["disk"] }) {
 		? Math.round((moving.movedBytes / Math.max(moving.totalBytes, 1)) * 100)
 		: 0;
 	return (
-		<div className="flex min-w-0 flex-col gap-2 border-t border-line pt-6 sm:col-span-2 lg:col-span-4">
+		<div className="flex min-w-0 flex-col gap-2 border-t border-line pt-6 sm:col-span-2">
 			<dt className={LABEL}>{t("models.disk.path")}</dt>
 			<dd>
 				{moving ? (
@@ -1051,20 +1039,23 @@ export function Models({ focus }: { focus?: string }) {
 	});
 	return (
 		<div className="min-h-0 flex-1 overflow-y-auto">
-			<div className="mx-auto flex w-full max-w-[1060px] flex-col gap-6 px-4 py-8 sm:px-8 sm:py-12">
+			<div className="mx-auto flex w-full max-w-[824px] flex-col gap-5 px-4 py-6 sm:px-8 sm:py-8">
 				<PageHeader
 					eyebrow={t("models.eyebrow")}
 					title={t("models.title")}
 					intro={t("models.intro")}
+					quiet
 				/>
 				{view.error && (
 					<p className="text-sm text-danger">{explain(view.error)}</p>
 				)}
 				{view.data && <Machine view={view.data} />}
-				<CheckpointShelf />
-				<LoraShelf />
-				<ModelFolders />
 				{view.data && <Catalog view={view.data} focus={focus} />}
+				<div>
+					<CheckpointShelf />
+					<LoraShelf />
+					<ModelFolders />
+				</div>
 			</div>
 		</div>
 	);

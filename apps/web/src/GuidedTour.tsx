@@ -168,6 +168,15 @@ function visible(name: string): HTMLElement | null {
 	return null;
 }
 
+/** Opens the closed row that holds what the step points at, if one does. */
+function openRowOf(name: string): void {
+	const trigger = document
+		.querySelector(`[data-row] [data-tour="${name}"]`)
+		?.closest("[data-row]")
+		?.querySelector<HTMLElement>("[data-slot=collapsible-trigger]");
+	if (trigger?.getAttribute("aria-expanded") === "false") trigger.click();
+}
+
 const reducedMotion = () =>
 	window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
@@ -230,6 +239,7 @@ function Overlay({
 		if (step.targets.length === 0) return;
 		const started = Date.now();
 		const timer = window.setInterval(() => {
+			for (const name of step.targets) openRowOf(name);
 			const found = step.targets.map(visible).find(Boolean) ?? null;
 			if (found) {
 				window.clearInterval(timer);
