@@ -319,7 +319,7 @@ export function DevelopedImage(props: {
 			develop(element, image, from + (1 - from) * (1 - (1 - t) ** 3));
 			if (t === 1) {
 				cancelAnimationFrame(frame);
-				if (egg) egg.picture = null;
+				if (egg && first) egg.picture = null;
 				setDeveloping(false);
 			}
 		};

@@ -455,7 +455,7 @@ export function JobCard(props: {
 											alt={`${name}: ${props.prompt}`}
 											// Those of a job being tried again were there before.
 											fresh={watched.current && !pending}
-											from={shown.current ? 0.85 : 0}
+											from={shown.current || egg?.picture ? 0.85 : 0}
 											egg={egg}
 											seed={props.index}
 											first={position === 0}
