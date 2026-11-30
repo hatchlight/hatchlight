@@ -202,7 +202,7 @@ with the regular expression `hl_[A-Za-z0-9_-]{43}`.
 
 The same tokens let other apps, such as Open WebUI and SillyTavern, make
 pictures through the OpenAI and AUTOMATIC1111 image APIs the server also
-answers: see [Use it from other apps](other-apps.md#on-a-server).
+answers (SillyTavern uses the AUTOMATIC1111 one): see [Use it from other apps](other-apps.md#on-a-server).
 
 <a id="reaching-it"></a>
 
@@ -298,7 +298,7 @@ Cloud keys can also come from the environment: `FAL_KEY`, `OPENAI_API_KEY`,
 `GEMINI_API_KEY`, `REPLICATE_API_TOKEN`, `OPENROUTER_API_KEY`. They are the
 server's: only people allowed to use paid models spend on them.
 
-To use the models of ComfyUI, AUTOMATIC1111, Forge or Stability Matrix
+To use the models of ComfyUI, AUTOMATIC1111, Forge, Forge Neo, SwarmUI or Stability Matrix
 already on the server, mount their folder into the container (for example
 `-v /srv/ComfyUI:/comfyui`, or a `volumes:` line in the compose file), then
 add `/comfyui` in **Models > Models from other apps**. The folder must be

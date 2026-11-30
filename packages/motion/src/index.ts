@@ -55,10 +55,10 @@ export function latent(
 		progress == null ? 0.25 + Math.sin(time / 900) * 0.12 : clamp(progress);
 	ctx.fillStyle = "#0d0d10";
 	ctx.fillRect(0, 0, width, height);
-	// Two lights, pink and gold, drifting around each other.
+	// Two lights, pink and blue, drifting around each other.
 	const lights: [number, number, string][] = [
-		[Math.sin(time / 1300), Math.cos(time / 1700), "255, 61, 139"],
-		[Math.cos(time / 1500), Math.sin(time / 1100), "255, 200, 97"],
+		[Math.sin(time / 1300), Math.cos(time / 1700), "226, 193, 249"],
+		[Math.cos(time / 1500), Math.sin(time / 1100), "182, 208, 247"],
 	];
 	for (const [dx, dy, rgb] of lights) {
 		const x = width * (0.5 + dx * 0.28);
@@ -72,8 +72,8 @@ export function latent(
 			Math.max(width, height) * (0.35 + p * 0.5),
 		);
 		glow.addColorStop(0, `rgba(${rgb}, ${0.22 + p * 0.3})`);
-		glow.addColorStop(0.55, `rgba(255, 138, 61, ${0.08 + p * 0.12})`);
-		glow.addColorStop(1, "rgba(255, 138, 61, 0)");
+		glow.addColorStop(0.55, `rgba(254, 189, 142, ${0.08 + p * 0.12})`);
+		glow.addColorStop(1, "rgba(254, 189, 142, 0)");
 		ctx.fillStyle = glow;
 		ctx.fillRect(0, 0, width, height);
 	}

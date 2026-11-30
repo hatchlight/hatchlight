@@ -198,6 +198,7 @@ export function localReel(
 		sessionUrl: (id) => `#/s/${encodeURIComponent(id)}`,
 		ranking: (query) => service.ranking(ctx, query),
 		library: async () => service.listLibrary(ctx),
+		loras: () => service.listLoras(),
 		...(settings && { settings: () => settings.get(ctx) }),
 		...(checkConsistency && {
 			checkConsistency: (check, signal) =>

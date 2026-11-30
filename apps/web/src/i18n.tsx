@@ -14,7 +14,10 @@ import {
 	useMemo,
 	useState,
 } from "react";
+import de from "./locales/de.json";
 import en from "./locales/en.json";
+import es from "./locales/es.json";
+import fr from "./locales/fr.json";
 import ja from "./locales/ja.json";
 import ptBR from "./locales/pt-BR.json";
 
@@ -25,13 +28,19 @@ export const isMessageKey = (key: string): key is MessageKey => key in en;
 
 const translations: Record<string, Partial<Record<MessageKey, Message>>> = {
 	en: {},
-	ja,
 	"pt-BR": ptBR,
+	es,
+	de,
+	fr,
+	ja,
 };
 
 export const languages: Language[] = [
 	{ code: "en", name: "English" },
 	{ code: "pt-BR", name: "Português (Brasil)" },
+	{ code: "es", name: "Español" },
+	{ code: "de", name: "Deutsch" },
+	{ code: "fr", name: "Français" },
 	{ code: "ja", name: "日本語" },
 ];
 

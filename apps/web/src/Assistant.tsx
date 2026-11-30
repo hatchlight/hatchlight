@@ -57,7 +57,7 @@ function AssistantRow(props: { mark?: boolean; children: ReactNode }) {
 					props.mark && "border border-line bg-panel",
 				)}
 			>
-				{props.mark && <Mark crack="var(--panel)" className="h-[18px]" />}
+				{props.mark && <Mark className="h-[18px]" />}
 			</div>
 			<div className="flex min-w-0 flex-1 flex-col gap-3.5">
 				{props.children}
@@ -375,7 +375,7 @@ export function Assistant({ sessionId, addReference }: Props) {
 	];
 
 	return (
-		<div className="flex min-h-0 flex-1 flex-col bg-[radial-gradient(60%_40%_at_70%_-10%,rgb(255_61_139/0.10),transparent_70%)]">
+		<div className="flex min-h-0 flex-1 flex-col bg-[radial-gradient(60%_40%_at_70%_-10%,rgb(226_193_249/0.10),transparent_70%)]">
 			<ChatContainerRoot className="relative min-h-0 flex-1 overflow-hidden">
 				<ChatContainerContent className="mx-auto max-w-[780px] gap-[18px] px-4 py-5 md:gap-7 md:px-10 md:py-9">
 					{!sessionId && (

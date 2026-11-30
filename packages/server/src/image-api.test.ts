@@ -3,8 +3,14 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
-import { FakeProvider, type ModelSpec, nearestRatio } from "@hatchlight/core";
+import {
+	FakeProvider,
+	type ModelSpec,
+	nearestRatio,
+	ValidationError,
+} from "@hatchlight/core";
 import { picture, safetensors } from "@hatchlight/core/testing";
+import { samplerOf } from "./image-api";
 import { createApp, createRuntime } from "./index";
 import { maskPixels } from "./masks";
 
@@ -19,16 +25,40 @@ const isPng = (base64: string) => {
 	return PNG_SIGNATURE.every((byte, i) => bytes[i] === byte);
 };
 
-/** A fake whose first model takes SDXL LoRAs, like a local SDXL model. */
+/**
+ * A fake whose first model is like a local SDXL model: it takes SDXL
+ * LoRAs and a negative prompt, and its sampling can be set. The second is
+ * like FLUX schnell: distilled, with no negative prompt.
+ */
 class LoraProvider extends FakeProvider {
 	override listModels(): ModelSpec[] {
-		return super
-			.listModels()
-			.map((m, i) =>
-				i === 0
-					? { ...m, capabilities: { ...m.capabilities, loraBase: "sdxl" } }
-					: m,
-			);
+		return super.listModels().map((m, i) => ({
+			...m,
+			capabilities: {
+				...m.capabilities,
+				...(i === 0
+					? {
+							loraBase: "sdxl" as const,
+							negativePrompt: true,
+							sampling: {
+								steps: 30,
+								maxSteps: 60,
+								cfgScale: 7,
+								maxCfgScale: 14,
+								samplers: true,
+							},
+						}
+					: {
+							sampling: {
+								steps: 4,
+								maxSteps: 8,
+								cfgScale: 1,
+								maxCfgScale: 1,
+								samplers: false,
+							},
+						}),
+			},
+		}));
 	}
 }
 
@@ -697,6 +727,167 @@ test("seeds wrap at 32 bits, and A1111's info says only what was used", async ()
 	expect(info.width).toBeLessThan(1024);
 });
 
+test("OpenAI's answer tells the size made, not the size asked", async () => {
+	const { post } = await setup();
+	for (const format of ["b64_json", "url"]) {
+		const made = await post("/v1/images/generations", {
+			prompt: "a harbour",
+			size: "1792x1024",
+			response_format: format,
+		});
+		const { size } = (await made.json()) as { size: string };
+		const [width = 0, height = 0] = size.split("x").map(Number);
+		expect(width / height).toBeCloseTo(16 / 9, 1);
+		expect(width).toBeLessThan(1792);
+	}
+});
+
+test("A1111's negative prompt reaches models that read one, and info says when not", async () => {
+	const { post, runtime } = await setup();
+	const ask = (model: string) =>
+		post("/sdapi/v1/txt2img", {
+			prompt: "a portrait",
+			negative_prompt: "bad hands, extra fingers",
+			steps: 20,
+			cfg_scale: 5,
+			sampler_name: "Euler a",
+			override_settings: { sd_model_checkpoint: model },
+		});
+	type Info = {
+		negative_prompt: string;
+		steps: number | null;
+		cfg_scale: number | null;
+		sampler_name: string | null;
+		ignored: string[];
+		infotexts: string[];
+	};
+	const infoOf = async (made: Response) =>
+		JSON.parse(((await made.json()) as { info: string }).info) as Info;
+	const jobs = async () => {
+		const [session] = await runtime.service.listSessions({ userId: "local" });
+		const detail = await runtime.service.getSession(
+			{ userId: "local" },
+			session?.id ?? "",
+		);
+		return detail.turns.map((t) => t.jobs[0]?.params);
+	};
+
+	// Steps, CFG and sampler are the model's own until the person lets
+	// apps set them.
+	const sdxl = await infoOf(await ask("alpha"));
+	expect(sdxl).toMatchObject({
+		negative_prompt: "bad hands, extra fingers",
+		steps: null,
+		cfg_scale: null,
+		sampler_name: null,
+		ignored: ["steps", "cfg_scale", "sampler_name"],
+	});
+	expect(sdxl.infotexts[0]).toContain(
+		"\nNegative prompt: bad hands, extra fingers\n",
+	);
+	// A distilled model reads no negative prompt: dropped, and said.
+	const flux = await infoOf(await ask("beta"));
+	expect(flux.negative_prompt).toBe("");
+	expect(flux.ignored).toContain("negative_prompt");
+	const [first, second] = await jobs();
+	expect(first?.negativePrompt).toBe("bad hands, extra fingers");
+	expect(first?.steps).toBeUndefined();
+	expect(second?.negativePrompt).toBeUndefined();
+});
+
+test("with the person's leave, A1111 apps set steps, CFG and sampler, within limits", async () => {
+	const { call, post } = await setup();
+	const turnOn = await call("/api/settings", {
+		method: "PUT",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({ otherAppsSampling: true }),
+	});
+	expect(await turnOn.json()).toMatchObject({ otherAppsSampling: true });
+	const ask = async (body: Record<string, unknown>) => {
+		const made = await post("/sdapi/v1/txt2img", { prompt: "x", ...body });
+		return JSON.parse(((await made.json()) as { info: string }).info) as {
+			steps: number | null;
+			cfg_scale: number | null;
+			sampler_name: string | null;
+			ignored: string[];
+			infotexts: string[];
+		};
+	};
+	const sdxl = await ask({
+		steps: 150,
+		cfg_scale: 9,
+		// An older client's name, with the schedule in it.
+		sampler_name: "DPM++ 2M Karras",
+		override_settings: { sd_model_checkpoint: "alpha" },
+	});
+	expect(sdxl).toMatchObject({
+		steps: 60,
+		cfg_scale: 9,
+		sampler_name: "DPM++ 2M",
+		ignored: [],
+	});
+	expect(sdxl.infotexts[0]).toContain(
+		"Steps: 60, Sampler: DPM++ 2M, CFG scale: 9, Seed: ",
+	);
+	// A distilled model takes steps only: its CFG stays 1, its sampler its own.
+	const flux = await ask({
+		steps: 6,
+		cfg_scale: 7,
+		sampler_name: "Euler a",
+		override_settings: { sd_model_checkpoint: "beta" },
+	});
+	expect(flux).toMatchObject({
+		steps: 6,
+		cfg_scale: 1,
+		sampler_name: null,
+		ignored: ["sampler_name"],
+	});
+	// A sampler the engine does not have is ignored, and said.
+	expect(
+		(
+			await ask({
+				sampler_name: "DPM++ 2M SDE",
+				override_settings: { sd_model_checkpoint: "alpha" },
+			})
+		).ignored,
+	).toEqual(["sampler_name"]);
+	const samplers = (await (await call("/sdapi/v1/samplers")).json()) as {
+		name: string;
+	}[];
+	expect(samplers.map((s) => s.name)).toContain("DPM++ 2M");
+});
+
+test("A1111's sampler names map to the engine's, schedule or not", () => {
+	expect(samplerOf("Euler a")).toBe("euler_a");
+	expect(samplerOf("k_euler_a")).toBe("euler_a");
+	expect(samplerOf("euler")).toBe("euler");
+	expect(samplerOf("DPM++ 2M Karras")).toBe("dpm++2m");
+	expect(samplerOf("DPM++ 2S a Exponential")).toBe("dpm++2s_a");
+	// Not in the engine.
+	expect(samplerOf("DPM++ 2M SDE Karras")).toBeUndefined();
+	expect(samplerOf("UniPC")).toBeUndefined();
+});
+
+test("OpenAI's API takes a negative prompt too", async () => {
+	const { post, runtime } = await setup();
+	await post("/v1/images/generations", {
+		prompt: "a fox",
+		model: "alpha",
+		negative_prompt: "  blurry ",
+	});
+	const [session] = await runtime.service.listSessions({ userId: "local" });
+	const detail = await runtime.service.getSession(
+		{ userId: "local" },
+		session?.id ?? "",
+	);
+	expect(detail.turns[0]?.jobs[0]?.params.negativePrompt).toBe("blurry");
+	const long = await post("/v1/images/generations", {
+		prompt: "a fox",
+		negative_prompt: "x".repeat(8001),
+	});
+	expect(long.status).toBe(400);
+});
+
 test("apps share one session past twenty, and a deleted one is made again", async () => {
 	const { call, post } = await setup();
 	for (let i = 0; i < 21; i++) {
@@ -753,4 +944,281 @@ test("pictures uploaded for a turn that could not be made are removed", async ()
 		(await call("/v1/images/edits", { method: "POST", body: form })).status,
 	).toBe(200);
 	expect(await files()).toBeGreaterThan(before);
+});
+
+test("without a named model, the preferred one for the prompt is used", async () => {
+	const { call, post, runtime, fake, paid } = await setup();
+	// Stand in for models on this computer, whose ids a fake provider runs.
+	const models = runtime.service.listModels();
+	const asLocal = (
+		id: string,
+		more: Partial<ModelSpec["capabilities"]> = {},
+	) => {
+		const model = models.find((m) => m.id === "fake/beta") as ModelSpec;
+		return {
+			...model,
+			id: `local/${id}`,
+			providerId: "local",
+			providerModelId: id,
+			pricing: { usdPerOutput: 0 },
+			capabilities: { ...model.capabilities, ...more },
+		};
+	};
+	const redraws = { maxReferenceImages: 1, strength: 0.75, mask: 0.85 };
+	const local: ModelSpec[] = [
+		{
+			...asLocal("best", redraws),
+			profile: {
+				family: "Test",
+				name: "Best",
+				author: "Example",
+				quality: 3,
+				speed: 1,
+				text: false,
+				bestFor: [],
+			},
+		},
+		asLocal("any", { maxReferenceImages: 1 }),
+		asLocal("portrait"),
+	];
+	runtime.service.listModels = () => [...models, ...local];
+	const asked: string[][] = [];
+	runtime.service.createTurn = async (_ctx, input) => {
+		asked.push(input.modelIds);
+		throw new ValidationError("not in this test");
+	};
+	const used = async (path: string, body: unknown) => {
+		asked.length = 0;
+		await post(path, body);
+		return asked[0]?.[0];
+	};
+	const make = (prompt: string, model?: string) =>
+		used("/v1/images/generations", { prompt, model });
+	const put = async (change: unknown) =>
+		expect(
+			(
+				await call("/api/settings", {
+					method: "PUT",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify(change),
+				})
+			).status,
+		).toBe(200);
+
+	expect(await make("a fox")).toBe("local/best");
+	// Picked most in comparisons, it comes before the best on paper.
+	const ranking = runtime.service.ranking;
+	runtime.service.ranking = async () => ({
+		models: [
+			{
+				modelId: "local/portrait",
+				few: false,
+				name: "portrait",
+				media: "image",
+				comparisons: 9,
+				wins: 9,
+				winRate: 1,
+				score: 0.7,
+				msPerOutput: null,
+				usdPerOutput: 0,
+				exampleAssetId: null,
+			},
+		],
+		comparisons: 9,
+		minComparisons: 5,
+	});
+	expect(await make("a fox")).toBe("local/portrait");
+	runtime.service.ranking = async () => {
+		throw new Error("not now");
+	};
+	expect(await make("a fox")).toBe("local/best");
+	runtime.service.ranking = ranking;
+
+	await put({
+		preferredModels: { any: "local/any", portrait: "local/portrait" },
+	});
+	expect(await make("a fox", "dall-e-3")).toBe("local/any");
+	expect(await make("a portrait")).toBe("local/portrait");
+	expect(await used("/sdapi/v1/txt2img", { prompt: "a portrait" })).toBe(
+		"local/portrait",
+	);
+	// What a tag names is not what the prompt asks for.
+	expect(await make("a fox <lora:portrait_xl:0.8>")).toBe("local/any");
+	expect(await (await call("/sdapi/v1/options")).json()).toMatchObject({
+		sd_model_checkpoint: "local/any",
+	});
+
+	// The preferred one that cannot do the job is passed over.
+	const init = Buffer.from(picture(8, 4)).toString("base64");
+	const edit = { prompt: "a portrait", init_images: [init] };
+	expect(await used("/sdapi/v1/img2img", edit)).toBe("local/any");
+	expect(await used("/sdapi/v1/img2img", { ...edit, mask: init })).toBe(
+		"local/best",
+	);
+
+	// A model named, or chosen for other apps, comes first.
+	expect(await make("a portrait", "fake/beta")).toBe("fake/beta");
+	await put({ otherAppsModel: "fake/alpha" });
+	expect(await make("a portrait")).toBe("fake/alpha");
+	await put({ otherAppsModel: null });
+
+	// A paid one stored by other means is never used unnamed.
+	await runtime.settings.set(
+		{ userId: "local" },
+		{ preferredModels: { any: "paid/alpha", portrait: "local/gone" } },
+	);
+	await call("/api/providers/paid/key", {
+		method: "PUT",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({ key: "k" }),
+	});
+	await put({ otherAppsPaid: true });
+	expect(await make("a portrait")).toBe("local/best");
+	expect(fake.submitted).toEqual([]);
+	expect(paid.submitted).toEqual([]);
+});
+
+test("without a named model, a character is made with one that can use it", async () => {
+	const { call, post, runtime, fake } = await setup();
+	const me = { userId: "local" };
+	const [, beta] = runtime.service.listModels() as [ModelSpec, ModelSpec];
+	const local = (
+		id: string,
+		more: Partial<ModelSpec["capabilities"]>,
+		quality: 1 | 3 = 1,
+	): ModelSpec => ({
+		...beta,
+		id: `local/${id}`,
+		providerId: "local",
+		providerModelId: id,
+		pricing: { usdPerOutput: 0 },
+		profile: {
+			family: id,
+			name: id,
+			author: "Example",
+			quality,
+			speed: 1,
+			text: false,
+			bestFor: [],
+		},
+		capabilities: { ...beta.capabilities, ...more },
+	});
+	const redraws = { maxReferenceImages: 1, strength: 0.75, mask: 0.85 };
+	const best = local("best", redraws, 3);
+	const follows = local("follows", { maxReferenceImages: 2 });
+	const sdxl = local("sdxl", { ...redraws, loraBase: "sdxl" });
+	let offered = [best, follows, sdxl];
+	const all = runtime.service.listModels();
+	runtime.service.listModels = () => [...all, ...offered];
+	const added = await call("/api/loras?name=rexy.safetensors", {
+		method: "POST",
+		body: safetensors(["lora_unet_input_blocks_4_1_proj_in.alpha"], {}),
+	});
+	expect(added.status).toBe(201);
+	const pictureId = (await runtime.service.uploadAsset(me, picture(8, 8))).id;
+	const fields = { kind: "character" as const, pictureIds: [pictureId] };
+	await runtime.service.saveLibraryEntry(me, { ...fields, name: "Rex" });
+	await runtime.service.saveLibraryEntry(me, {
+		...fields,
+		name: "Lora",
+		loras: [{ id: "rexy", weight: 1, trigger: null }],
+	});
+	await runtime.service.saveLibraryEntry(me, {
+		kind: "style",
+		name: "Ink",
+		prompt: "ink",
+	});
+	const { createTurn, ranking } = runtime.service;
+	const asked: string[][] = [];
+	runtime.service.createTurn = async (_ctx, input) => {
+		asked.push(input.modelIds);
+		throw new ValidationError("not in this test");
+	};
+	const used = async (body: object, path = "/sdapi/v1/txt2img") => {
+		asked.length = 0;
+		await post(path, body);
+		return asked[0]?.[0];
+	};
+	const make = (prompt: string) => used({ prompt });
+	const prefer = (any: string | null) =>
+		runtime.settings.set(me, { preferredModels: { any } });
+	const rank = (modelId: string) => {
+		runtime.service.ranking = async () => ({
+			models: [{ modelId, few: false, winRate: 1 } as never],
+			comparisons: 9,
+			minComparisons: 5,
+		});
+	};
+
+	expect(await make("<character:Rex> asleep")).toBe("local/follows");
+	rank("local/best");
+	expect(await make("<character:Rex> asleep")).toBe("local/follows");
+	await prefer("local/best");
+	expect(await make("<character:Rex> asleep")).toBe("local/follows");
+	expect(
+		await used(
+			{ prompt: "<character:rex> asleep", model: "dall-e-3" },
+			"/v1/images/generations",
+		),
+	).toBe("local/follows");
+	// One that takes its LoRA is accepted by the server, and so preferred.
+	await prefer("local/sdxl");
+	expect(await make("<character:Lora> asleep")).toBe("local/sdxl");
+	expect(await make("<character:Rex> asleep")).toBe("local/follows");
+	offered = [best, sdxl];
+	await prefer("local/best");
+	expect(await make("<character:Lora> asleep")).toBe("local/sdxl");
+
+	// A mask marks the one picture given: no character's may join it.
+	const init = Buffer.from(picture(8, 8)).toString("base64");
+	const masked = (name: string) =>
+		used(
+			{ prompt: `<character:${name}>`, init_images: [init], mask: init },
+			"/sdapi/v1/img2img",
+		);
+	const masks = local("masks", { maxReferenceImages: 2, mask: 0.85 });
+	offered = [best, masks, follows, sdxl];
+	await prefer("local/masks");
+	expect(await masked("Lora")).toBe("local/sdxl");
+	await prefer("local/follows");
+	expect(await masked("Lora")).toBe("local/sdxl");
+
+	// A style alone changes nothing, nor does GET options.
+	await prefer("local/best");
+	expect(await make("a fox <style:Ink>")).toBe("local/best");
+	expect(await (await call("/sdapi/v1/options")).json()).toMatchObject({
+		sd_model_checkpoint: "local/best",
+	});
+	// A model named, or chosen for other apps, comes first, whatever it can.
+	expect(
+		await used({
+			prompt: "<character:Rex>",
+			override_settings: { sd_model_checkpoint: "local/best" },
+		}),
+	).toBe("local/best");
+	await runtime.settings.set(me, { otherAppsModel: "fake/beta" });
+	expect(await make("<character:Rex>")).toBe("fake/beta");
+	await runtime.settings.set(me, { otherAppsModel: null });
+
+	// No character of that name, someone else's, or one that nothing can use.
+	const bia = { userId: "bia" };
+	await runtime.service.saveLibraryEntry(bia, {
+		kind: "character",
+		name: "Secret",
+		prompt: "a spy",
+	});
+	const refused = async (name: string) => {
+		const answer = await post("/sdapi/v1/txt2img", {
+			prompt: `<character:${name}>`,
+		});
+		return [answer.status, ((await answer.json()) as { error: string }).error];
+	};
+	for (const name of ["Nobody", "Secret", "Ink"]) {
+		expect(await refused(name)).toEqual([404, "libraryEntryNotFound"]);
+	}
+	runtime.service.createTurn = createTurn;
+	runtime.service.ranking = ranking;
+	offered = [best];
+	expect(await refused("Rex")).toEqual([400, "unknownModel"]);
+	expect(fake.submitted).toEqual([]);
 });

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	applyLibrary,
+	canUseCharacter,
 	FakeProvider,
 	FileKeyStore,
 	FsAssetStore,
@@ -691,4 +692,69 @@ test("the library table is added to a database made before it", async () => {
 	expect(library.findByName(ana, "character", "REX")?.id).toBe("lib_1");
 	expect(library.list(bia)).toEqual([]);
 	repo.close();
+});
+
+test("whether a model can use a character is what a generation is refused by", () => {
+	const outcomes = new Set<boolean>();
+	for (const caps of [
+		{ maxReferenceImages: 0 },
+		{ maxReferenceImages: 1 },
+		{ maxReferenceImages: 2 },
+		{ maxReferenceImages: 1, strength: 0.75 },
+		{ maxReferenceImages: 0, loraBase: "sdxl" as const },
+		{ maxReferenceImages: 0, loraBase: "flux" as const },
+	]) {
+		for (const pictureIds of [[], ["ast_a"]]) {
+			for (const id of [null, "rexy", "fluxy", "gone"]) {
+				for (const own of [[], ["ast_a"], ["ast_mine"]]) {
+					for (const masked of [false, true]) {
+						const character = entry({
+							pictureIds,
+							loras: id ? [{ id, weight: 1, trigger: null }] : [],
+						});
+						const made = () =>
+							applyLibrary(
+								params({
+									referenceAssetIds: own,
+									...(masked && { maskAssetId: "ast_m" }),
+								}),
+								model(caps),
+								{ character },
+								installed,
+							);
+						const can = canUseCharacter(
+							model(caps).capabilities,
+							character,
+							own,
+							installed,
+							masked,
+						);
+						outcomes.add(can);
+						// Seen without the shared rule: nothing of it was added.
+						if (can) {
+							const out = made();
+							expect(
+								(pictureIds.length === 0 && !id) ||
+									out.referenceAssetIds.includes("ast_a") ||
+									(out.loras ?? []).length > 0,
+							).toBe(true);
+						} else {
+							expect(made).toThrow("can use neither");
+						}
+					}
+				}
+			}
+		}
+	}
+	expect(outcomes.size).toBe(2);
+	// Given by the person, its picture is used even by a model that redraws,
+	// and even masked.
+	const { capabilities } = model({ maxReferenceImages: 1, strength: 0.75 });
+	const rex = entry({ pictureIds: ["ast_a"] });
+	for (const masked of [false, true]) {
+		const can = (own: string[]) =>
+			canUseCharacter(capabilities, rex, own, installed, masked);
+		expect(can(["ast_a"])).toBe(true);
+		expect(can(["ast_mine"])).toBe(false);
+	}
 });

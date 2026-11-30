@@ -1,16 +1,16 @@
 {
 	"name": "@hatchlight/desktop",
-	"version": "0.6.0",
+	"version": "0.7.0",
 	"private": true,
 	"type": "module",
 	"scripts": {
 		"prepare-bundle": "bun run --cwd ../web build && bun scripts/sidecar.ts",
 		"dev": "tauri dev",
 		"build": "tauri build",
-		"icons": "tauri icon icon.svg",
+		"icons": "tauri icon icon.svg --fit contain",
 		"typecheck": "tsc -p ."
 	},
 	"devDependencies": {
-		"@tauri-apps/cli": "2.12.5"
+		"@tauri-apps/cli": "2.12.6"
 	}
 }
