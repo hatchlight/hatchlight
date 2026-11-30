@@ -1092,6 +1092,11 @@ describe("what is not given right", () => {
 			[["--token", ""], {}, "--token goes with --url"],
 			[["--url", "", "--token", TOKEN], {}, "not a URL"],
 			[["--url", url, "--token", ""], {}, "needs a token"],
+			[
+				["--url", url, "--token", ""],
+				{ HATCHLIGHT_TOKEN: TOKEN },
+				"needs a token",
+			],
 			[["--insecure"], {}, "--insecure goes with --url"],
 			[["--url", url, "--token", TOKEN, "--data-dir", "d"], {}, "--data-dir"],
 		] as [string[], Env, string][]) {
