@@ -6,6 +6,7 @@ import {
 	mkdir,
 	readdir,
 	readFile,
+	readlink,
 	realpath,
 	rename,
 	rm,
@@ -785,6 +786,26 @@ async function readServers(path: string, owner: AgentId): Promise<Servers> {
 }
 
 /**
+ * Copies a file where there is none yet, through a link to nothing if that is
+ * what is there.
+ */
+async function keepCopy(from: string, to: string): Promise<void> {
+	try {
+		await copyFile(from, to, constants.COPYFILE_EXCL);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+		const missing = await stat(to).then(
+			() => false,
+			(e) => {
+				if (e.code !== "ENOENT") throw e;
+				return true;
+			},
+		);
+		if (missing) await keepCopy(from, resolve(dirname(to), await readlink(to)));
+	}
+}
+
+/**
  * Writes the settings whole or not at all, through a link if it is one,
  * keeping the file's permissions: it often holds other servers' keys. The
  * first time, what was there is kept beside it. Refused when the file is no
@@ -819,9 +840,7 @@ async function writeConfig(
 			throw settingsChanged(agent);
 		}
 		if (now !== null) {
-			await copyFile(target, backup, constants.COPYFILE_EXCL).catch((error) => {
-				if (error.code !== "EEXIST") throw error;
-			});
+			await keepCopy(target, backup);
 		}
 		await rename(tmp, target);
 	} catch (error) {

@@ -2,11 +2,13 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import {
+	lstat,
 	mkdir,
 	mkdtemp,
 	readdir,
 	readFile,
 	rm,
+	symlink,
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -918,6 +920,35 @@ describe("settings another program changes meanwhile", () => {
 			expect(await readFile(r.path, "utf8")).toBe(own);
 			expect(await readdir(r.folder)).toEqual(["settings.json"]);
 		});
+
+		test(`a copy's link to nothing is written through: ${name}`, async () => {
+			const r = await racing();
+			await writeFile(r.path, own);
+			const backup = `${r.path}.before-hatchlight`;
+			// One link to another, by its name and by its whole path.
+			await symlink("second", backup);
+			await symlink(join(r.folder, "kept"), join(r.folder, "second"));
+			await act(r.agents);
+			expect(await readFile(join(r.folder, "kept"), "utf8")).toBe(own);
+			expect((await lstat(backup)).isSymbolicLink()).toBe(true);
+			expect(await readFile(r.path, "utf8")).not.toBe(own);
+		});
+
+		for (const [what, to, code] of [
+			["a folder that is gone", "gone/kept", "ENOENT"],
+			["itself", "settings.json.before-hatchlight", "ELOOP"],
+		] as const) {
+			test(`a copy's link to ${what} stops the write: ${name}`, async () => {
+				const r = await racing();
+				await writeFile(r.path, own);
+				await symlink(to, `${r.path}.before-hatchlight`);
+				await expect(act(r.agents)).rejects.toMatchObject({ code });
+				expect(await readFile(r.path, "utf8")).toBe(own);
+				expect((await readdir(r.folder)).sort()).toEqual([
+					...["settings.json", "settings.json.before-hatchlight"],
+				]);
+			});
+		}
 
 		test(`a copy from before stays: ${name}`, async () => {
 			const r = await racing();

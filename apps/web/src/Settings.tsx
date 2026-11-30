@@ -14,7 +14,14 @@ import {
 } from "@hatchlight/core/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useId,
+	useRef,
+	useState,
+} from "react";
 import { Row, Setting } from "@/components/row";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -661,6 +668,7 @@ function useReplaceQuestion(foreignId: string | null) {
 	// The entry the person is asked about, before it is replaced.
 	const [asked, setAsked] = useState<string | null>(null);
 	const [returning, setReturning] = useState(false);
+	const done = useCallback(() => setAsked(null), []);
 	return {
 		/** The entry asked about, while it is still the one there. */
 		asking: asked !== null && asked === foreignId ? asked : null,
@@ -670,7 +678,7 @@ function useReplaceQuestion(foreignId: string | null) {
 			setReturning(true);
 			setAsked(null);
 		},
-		done: () => setAsked(null),
+		done,
 	};
 }
 
@@ -1002,6 +1010,16 @@ function Agents() {
 	// Already said of the settings themselves.
 	const refusedAsOld =
 		error instanceof ApiError && error.code === "agentOldElsewhere";
+	// The question and that refusal end with what they were about: neither
+	// comes back when the old entry is taken out.
+	const { done } = question;
+	const { reset } = connect;
+	const oldElsewhere = desktop?.oldElsewhere === true;
+	useEffect(() => {
+		if (!oldElsewhere) return;
+		done();
+		if (refusedAsOld) reset();
+	}, [oldElsewhere, refusedAsOld, done, reset]);
 	const buttons = desktop?.available && !desktop.problem && (
 		<AgentButtons
 			foreign={desktop.foreign}
