@@ -38,7 +38,9 @@ export function bestLocal(
 		.filter(
 			(m) =>
 				m.media === media &&
-				// An upscaler only enlarges pictures it is given.
+				// A first picture is made from words: one that only edits, or an
+				// upscaler, needs a picture to start from.
+				(media !== "image" || m.tasks.includes("text-to-image")) &&
 				!m.tasks.includes("upscale") &&
 				m.variant != null &&
 				(localFit(m) === "gpu" || localFit(m) === "offload"),
