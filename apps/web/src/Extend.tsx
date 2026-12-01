@@ -318,7 +318,7 @@ export function Extend({ src, onDone, onClose }: Props) {
 										place,
 									};
 								}}
-								className="absolute cursor-move border border-white/90 focus-visible:outline-2 focus-visible:outline-pink"
+								className="absolute cursor-move border border-white/60 transition-colors hover:border-white focus-visible:outline-2 focus-visible:outline-pink"
 								style={{
 									left: `${box.x * 100}%`,
 									top: `${box.y * 100}%`,

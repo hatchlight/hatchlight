@@ -57,7 +57,7 @@ const MIN_FRACTION = 0.05;
 
 /** A choice that stays lit while it holds, among the tools. */
 const CHOICE =
-	"h-10 rounded-xl px-3.5 aria-pressed:border-transparent aria-pressed:bg-ink aria-pressed:text-bg";
+	"h-10 rounded-xl px-3.5 aria-pressed:border-transparent aria-pressed:bg-ink aria-pressed:text-bg aria-pressed:hover:bg-ink/85";
 
 const FULL: Box = { x: 0, y: 0, w: 1, h: 1 };
 
@@ -329,7 +329,8 @@ export function Adjust({ src, onDone, onClose }: Props) {
 		}
 	};
 
-	const corner = "absolute size-4 rounded-sm border-2 border-white bg-black/40";
+	const corner =
+		"absolute size-4 rounded-sm border-2 border-white bg-black/40 transition-colors hover:border-pink";
 	const shapeText = (which: Shape) =>
 		which === "free"
 			? t("adjust.free")
@@ -378,7 +379,7 @@ export function Adjust({ src, onDone, onClose }: Props) {
 							aria-label={t("adjust.cropArea")}
 							onKeyDown={onKey}
 							onPointerDown={(event) => onPointerDown(event, "move")}
-							className="absolute cursor-move border border-white/90 shadow-[0_0_0_9999px_rgb(0_0_0/0.55)] focus-visible:outline-2 focus-visible:outline-pink"
+							className="absolute cursor-move border border-white/60 transition-colors hover:border-white shadow-[0_0_0_9999px_rgb(0_0_0/0.55)] focus-visible:outline-2 focus-visible:outline-pink"
 							style={{
 								left: `${box.x * 100}%`,
 								top: `${box.y * 100}%`,

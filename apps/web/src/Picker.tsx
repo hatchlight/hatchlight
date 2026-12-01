@@ -528,7 +528,7 @@ function CompareStrip({ entries }: { entries: Entry[] }) {
 							type="button"
 							aria-current={index === current % entries.length}
 							onClick={() => setCurrent(index)}
-							className="relative overflow-hidden rounded-xl border border-line bg-panel px-3 py-2.5 text-left transition-colors aria-[current=true]:border-line-strong aria-[current=true]:bg-panel-2"
+							className="relative overflow-hidden rounded-xl border border-line bg-panel px-3 py-2.5 text-left transition-colors hover:border-line-strong hover:bg-panel-2 aria-[current=true]:border-line-strong aria-[current=true]:bg-panel-2"
 						>
 							<span className="block text-sm font-semibold">
 								{entryName(other)}

@@ -101,7 +101,10 @@ export function Setting({
 }) {
 	const Name = htmlFor ? "label" : "span";
 	return (
-		<div className="flex min-h-14 min-w-0 flex-wrap items-center gap-x-5 gap-y-2 border-b border-line px-2 py-2.5">
+		<div
+			data-slot="setting"
+			className="flex min-h-14 min-w-0 flex-wrap items-center gap-x-5 gap-y-2 border-b border-line px-2 py-2.5"
+		>
 			<div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
 				<Name htmlFor={htmlFor} className="text-sm wrap-break-word">
 					{label}

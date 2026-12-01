@@ -79,6 +79,13 @@ inside `packages/core` and commit the migration it writes.
   it; a feature comes with tests for what it promises.
 - **Accessible and calm:** controls are reachable by keyboard and labeled for
   screen readers, and every animation respects "reduce motion".
+- **What can be clicked looks it:** the hand over it (zoom or move where that
+  is what happens), and a visible answer when the pointer arrives. What is
+  disabled has neither, and nothing is shown only on hover: touch has none. The
+  hand comes from `apps/web/src/index.css`; use real buttons and links and it
+  needs no class. `bun run build && bun run check:layout` checks
+  this on the app's main screens; try the others (menus, accounts, training,
+  the picture editors and the site) by hand.
 
 ## Translate
 

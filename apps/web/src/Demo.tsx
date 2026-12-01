@@ -78,7 +78,8 @@ export function DemoGate({
  */
 export function DemoNotice({ demo }: { demo: DemoInfo }) {
 	const { t } = useI18n();
-	const link = "font-medium text-ink underline underline-offset-2";
+	const link =
+		"font-medium text-ink underline underline-offset-2 hover:text-pink";
 	return (
 		<p
 			role="note"

@@ -66,6 +66,14 @@ a {
 	color: inherit;
 }
 
+main a:not(.btn) {
+	transition: color 0.2s;
+}
+
+main a:not(.btn):hover {
+	color: var(--pink);
+}
+
 :focus-visible {
 	outline: 2px solid var(--pink);
 	outline-offset: 3px;
@@ -193,6 +201,14 @@ main,
 		transform 0.2s var(--ease),
 		box-shadow 0.2s,
 		border-color 0.2s;
+}
+
+.logo {
+	transition: opacity 0.2s;
+}
+
+.logo:hover {
+	opacity: 0.8;
 }
 
 .btn:active {

@@ -83,7 +83,7 @@ export function Inspector({
 				type="button"
 				onClick={() => onOpen(item)}
 				aria-label={t("inspector.openLarge")}
-				className="block overflow-hidden rounded-2xl outline-none focus-visible:ring-3 focus-visible:ring-ring/60"
+				className="block cursor-zoom-in overflow-hidden rounded-2xl outline-none transition-shadow hover:ring-2 hover:ring-line-strong focus-visible:ring-3 focus-visible:ring-ring/60"
 			>
 				{video ? (
 					<video

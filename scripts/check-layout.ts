@@ -2,7 +2,8 @@
  * Opens the built app in a browser and fails when a text leaves the button,
  * tab or badge it belongs to, or one of these leaves the card around it.
  * Translations are often longer than English, so every language is opened at
- * several widths.
+ * several widths. It also fails when something that can be clicked does not
+ * look it: no hand over it, or no answer to the pointer.
  *
  *   bun run build && bun run check:layout
  *
@@ -12,6 +13,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright-core";
+import { unseen, wrongAnswers, wrongCursors } from "./pointer-feedback.ts";
 
 /** Every language the app has a catalog for. */
 const LANGUAGES = (
@@ -191,6 +193,7 @@ const spills = (page: Page): Promise<string[]> =>
 
 const failures: string[] = [];
 let checked = 0;
+const pointed = { disabled: 0 };
 
 /** Every screen in one language, at one width. */
 async function checkScreens(
@@ -199,10 +202,13 @@ async function checkScreens(
 	session: string,
 	language: string,
 	width: number,
+	/** Also moves the mouse onto everything, with the computer in this theme. */
+	hover?: "light" | "dark",
 ): Promise<void> {
 	const context = await browser.newContext({
 		viewport: { width, height: 900 },
 		reducedMotion: "reduce",
+		colorScheme: hover ?? "dark",
 	});
 	await context.addInitScript((code) => {
 		localStorage.setItem("hatchlight.language", code);
@@ -230,6 +236,15 @@ async function checkScreens(
 		checked++;
 		for (const spill of await spills(page)) {
 			failures.push(`${screen}, ${language}, ${width} px: ${spill}`);
+		}
+		// What a pointer meets does not depend on the language.
+		if (language !== "en") return;
+		for (const wrong of await wrongCursors(page)) {
+			failures.push(`${screen}, ${width} px: ${wrong}`);
+		}
+		if (!hover) return;
+		for (const still of await wrongAnswers(page, pointed)) {
+			failures.push(`${screen}, ${width} px, ${hover} computer: ${still}`);
 		}
 	};
 	const open = async (hash: string, ready: string) => {
@@ -259,6 +274,9 @@ async function checkScreens(
 	await check("models");
 	await openRows();
 	await check("models, open");
+	// A filter that is on can be turned off: it answers too.
+	await page.locator("main fieldset [data-slot=toggle]").first().click();
+	await check("models, filtered");
 	for (const section of ["general", "helpers", "keys", "agents", "apps"]) {
 		await open(`#/settings/${section}`, `[data-tour=settings-${section}] h2`);
 		// The rows of every section are there, shown or not.
@@ -306,10 +324,44 @@ async function checkScreens(
 		await page.waitForTimeout(400);
 	}
 	await open("#/gallery", "main li img");
+	await check("gallery");
 	await page.locator("main li button:has(img)").first().click();
 	await page.locator("[role=dialog], dialog[open]").first().waitFor();
 	await check("lightbox");
 	await context.unrouteAll({ behavior: "ignoreErrors" });
+	await context.close();
+}
+
+/** On a tablet nothing hovers: every control is in sight without it. */
+async function checkTouch(
+	browser: Browser,
+	base: string,
+	session: string,
+): Promise<void> {
+	const context = await browser.newContext({
+		viewport: { width: 1024, height: 768 },
+		hasTouch: true,
+		isMobile: true,
+		reducedMotion: "reduce",
+	});
+	await context.addInitScript(() => {
+		localStorage.setItem("hatchlight.language", "en");
+		localStorage.setItem("hatchlight.welcomed", "1");
+	});
+	const page = await context.newPage();
+	for (const [screen, hash, ready] of [
+		["gallery", "#/gallery", "main li img"],
+		["session", `#/s/${session}`, "main article img"],
+		["models", "#/models", "li[id^=model-]"],
+	] as const) {
+		await page.goto("about:blank");
+		await page.goto(`${base}/${hash}`);
+		await page.locator(ready).first().waitFor();
+		await page.waitForTimeout(300);
+		checked++;
+		for (const hidden of await unseen(page))
+			failures.push(`${screen}, touch: ${hidden}`);
+	}
 	await context.close();
 }
 
@@ -410,12 +462,22 @@ try {
 	);
 	try {
 		const tasks = [
+			// The longest first, so that none is left running alone.
+			...(["light", "dark"] as const).map((theme) => ({
+				name: `pointer, ${theme} computer`,
+				run: () => checkScreens(browser, base, session, "en", 1440, theme),
+			})),
+			{
+				name: "pointer, narrow window",
+				run: () => checkScreens(browser, base, session, "en", 390, "dark"),
+			},
 			...LANGUAGES.flatMap((language) =>
 				WIDTHS.map((width) => ({
 					name: `${language}, ${width} px`,
 					run: () => checkScreens(browser, base, session, language, width),
 				})),
 			),
+			{ name: "touch", run: () => checkTouch(browser, base, session) },
 			...SHORT.map(([width, height]) => ({
 				name: `${width}x${height}`,
 				run: () => checkShort(browser, base, session, width, height),
@@ -445,9 +507,13 @@ try {
 	await rm(data, { recursive: true, force: true });
 }
 
+if (pointed.disabled === 0)
+	failures.push("No disabled control was pointed at: nothing was proved");
 if (failures.length > 0) {
 	console.error(failures.sort().join("\n"));
 	console.error(`\nProblems found: ${failures.length}.`);
 	process.exit(1);
 }
-console.log(`${checked} screens checked: every text fits its box.`);
+console.log(
+	`${checked} screens checked: every text fits its box, and what can be clicked looks it.`,
+);

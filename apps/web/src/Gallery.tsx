@@ -152,8 +152,9 @@ export function Gallery({
 							const input = rerunInput(item, sameSeed);
 							if (input) rerun.mutate(input);
 						};
+						const rerunnable = !blind && item.modelId && item.params;
 						return (
-							<li key={item.id} className="group/tile relative">
+							<li key={item.id} className="relative self-start">
 								<button
 									type="button"
 									title={item.prompt ?? undefined}
@@ -167,7 +168,7 @@ export function Gallery({
 											costUsd: null,
 										})
 									}
-									className="group flex w-full flex-col gap-2 rounded-xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+									className="group flex w-full cursor-zoom-in flex-col gap-2 rounded-xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
 								>
 									{video ? (
 										<video
@@ -176,18 +177,20 @@ export function Gallery({
 											muted
 											playsInline
 											preload="metadata"
-											className="aspect-square w-full rounded-xl bg-panel object-cover transition-opacity group-hover:opacity-85"
+											className="aspect-square w-full rounded-xl bg-panel object-cover transition-shadow group-hover:ring-2 group-hover:ring-line-strong"
 										/>
 									) : (
 										<img
 											src={assetUrl(item.id)}
 											alt={item.prompt ?? t("common.generatedImage")}
 											loading="lazy"
-											className="aspect-square w-full rounded-xl bg-panel object-cover transition-opacity group-hover:opacity-85"
+											className="aspect-square w-full rounded-xl bg-panel object-cover transition-shadow group-hover:ring-2 group-hover:ring-line-strong"
 										/>
 									)}
-									{(model || video) && (
-										<span className="flex items-center justify-between gap-2 px-0.5 font-mono text-xs text-dim">
+									{(model || video || rerunnable) && (
+										<span
+											className={`flex min-h-8 items-center justify-between gap-2 pl-0.5 font-mono text-xs text-dim ${rerunnable ? "pr-9" : "pr-0.5"}`}
+										>
 											<span className="truncate">{model}</span>
 											{video && (
 												<span className="inline-flex shrink-0 items-center gap-1 uppercase">
@@ -198,17 +201,17 @@ export function Gallery({
 										</span>
 									)}
 								</button>
-								{!blind && item.modelId && item.params && (
+								{rerunnable && (
 									<DropdownMenu>
 										<DropdownMenuTrigger
 											render={
 												<Button
-													variant="secondary"
+													variant="ghost"
 													size="icon-sm"
 													disabled={rerun.isPending}
 													aria-label={t("gallery.rerunActions")}
 													title={t("gallery.rerunActions")}
-													className="absolute top-2 right-2 shadow-sm focus-visible:opacity-100 aria-expanded:opacity-100 md:opacity-0 md:group-hover/tile:opacity-100"
+													className="absolute right-0 bottom-0"
 												/>
 											}
 										>

@@ -13,6 +13,20 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* The app is always dark: `dark:` styles apply whatever theme the computer is
+   in. Left to the computer's, half of the hover styles were missing in light. */
+@custom-variant dark (&:where(*));
+
+/* What is disabled does not answer the pointer. It still receives it, so that
+   it shows its own cursor and not that of what is around or under it. */
+@custom-variant hover {
+	@media (hover: hover) {
+		&:hover:where(:not(:disabled, [aria-disabled="true"], [data-disabled])) {
+			@slot;
+		}
+	}
+}
+
 /* Aurora: neutral near-black, with a holo gradient for the main action, the
    brand and anything that is working. Always dark: pictures
    are judged against a dark surround. */
@@ -140,6 +154,56 @@
 	* {
 		@apply border-border;
 	}
+
+	/* Whatever can be clicked has the hand. Tailwind leaves buttons the arrow.
+	   No weight, so a `cursor-*` class (zoom, move) wins. */
+	:where(
+		a[href],
+		button,
+		summary,
+		select,
+		input:is([type="checkbox"], [type="radio"], [type="file"]),
+		[role="button"],
+		[role="tab"],
+		[role="switch"],
+		[role="checkbox"],
+		[role="radio"],
+		[role="option"],
+		[role^="menuitem"],
+		[data-slot="slider-control"],
+		label:has([role="switch"], [role="checkbox"], [role="radio"])
+	) {
+		cursor: pointer;
+	}
+
+	:where(:disabled, [aria-disabled="true"], [data-disabled]),
+	:where(label:has([data-disabled])) {
+		cursor: not-allowed;
+	}
+
+	/* A setting's name acts on its switch without holding it. */
+	:where([data-slot="setting"]:has([role="switch"]:not([data-disabled])))
+		:where(label[for]) {
+		cursor: pointer;
+	}
+
+	/* A switch or a box answers the pointer, also over the text that sets it. */
+	@media (hover: hover) {
+		:where([role="switch"], [role="checkbox"], [role="radio"]):not(
+				[data-disabled]
+			):hover,
+		label:hover
+			:where([role="switch"], [role="checkbox"], [role="radio"]):not(
+				[data-disabled]
+			) {
+			box-shadow: 0 0 0 3px rgb(255 255 255 / 0.12);
+		}
+
+		:where([data-slot="setting"]:has(label[for]:hover))
+			:where([role="switch"]:not([data-disabled])) {
+			box-shadow: 0 0 0 3px rgb(255 255 255 / 0.12);
+		}
+	}
 }
 
 html,
@@ -200,12 +264,15 @@ dialog::backdrop {
 		box-shadow 0.2s;
 }
 
-.cta:hover:not(:disabled) {
-	transform: translateY(-1px);
-	box-shadow:
-		0 0 40px rgb(101 240 232 / 0.2),
-		0 0 28px rgb(182 92 255 / 0.32),
-		inset 0 6px 9.3px -3px rgb(255 255 255 / 0.45);
+/* Only where there is a pointer: on touch, hover stays after the tap. */
+@media (hover: hover) {
+	.cta:hover:not(:disabled) {
+		transform: translateY(-1px);
+		box-shadow:
+			0 0 40px rgb(101 240 232 / 0.2),
+			0 0 28px rgb(182 92 255 / 0.32),
+			inset 0 6px 9.3px -3px rgb(255 255 255 / 0.45);
+	}
 }
 
 .cta:disabled {
@@ -276,15 +343,24 @@ dialog::backdrop {
 	pointer-events: none;
 }
 
-.glow-card:hover,
 .glow-card[data-chosen="true"] {
 	transform: translateY(-4px);
 	box-shadow: 0 18px 40px -18px rgb(226 193 249 / 0.45);
 }
 
-.glow-card:hover::before,
 .glow-card[data-chosen="true"]::before {
 	opacity: 1;
+}
+
+@media (hover: hover) {
+	.glow-card:hover {
+		transform: translateY(-4px);
+		box-shadow: 0 18px 40px -18px rgb(226 193 249 / 0.45);
+	}
+
+	.glow-card:hover::before {
+		opacity: 1;
+	}
 }
 
 /* A sample that comes into focus, as a generated picture does. */
@@ -296,10 +372,16 @@ dialog::backdrop {
 		transform 1.2s var(--ease-out);
 }
 
-.focus-in.focused,
-.glow-card:hover .focus-in {
+.focus-in.focused {
 	filter: none;
 	transform: none;
+}
+
+@media (hover: hover) {
+	.glow-card:hover .focus-in {
+		filter: none;
+		transform: none;
+	}
 }
 
 /* A view coming into view. */

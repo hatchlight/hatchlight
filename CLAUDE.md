@@ -21,6 +21,16 @@ bun test && bun run typecheck && bun run lint
 
 `bun run format` fixes formatting and import order.
 
+## Pointer feedback
+
+Everything clickable shows the right cursor and answers hover; disabled things
+do neither, and no control exists only on hover. A change to the interface is
+done only when this passes too (it needs Chrome):
+
+```sh
+bun run build && bun run check:layout
+```
+
 ## Translations
 
 Every text a person reads in the app or on the site comes from a catalog, never

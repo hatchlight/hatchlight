@@ -275,7 +275,7 @@ function AppSidebar({ route, demo }: { route: Route; demo: boolean }) {
 					<a
 						href={href.newChat}
 						onClick={close}
-						className="flex items-center rounded-lg px-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+						className="flex items-center rounded-lg px-1 transition-opacity hover:opacity-80 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
 					>
 						<Logo className="group-data-[collapsible=icon]:hidden" />
 						<Mark
@@ -594,7 +594,7 @@ function BottomNav({ route, demo }: { route: Route; demo: boolean }) {
 					data-tour={tourName(item.to)}
 					aria-current={item.current ? "page" : undefined}
 					className={cn(
-						"flex flex-col items-center justify-center gap-1 text-[11px]",
+						"flex flex-col items-center justify-center gap-1 text-[11px] transition-colors hover:text-ink",
 						item.current ? "text-ink" : "text-dim",
 					)}
 				>
