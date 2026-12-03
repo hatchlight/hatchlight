@@ -25,6 +25,7 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -60,6 +61,7 @@ import { useI18n } from "./i18n";
 import { KeysLostToast } from "./KeysLostToast";
 import { useLiveJobs } from "./live";
 import { href, navigate, type Route, useRoute } from "./route";
+import { sessionHeaderTitle, sessionsListState } from "./sessions";
 import type { ChapterId } from "./tour";
 import { UpdateToast } from "./UpdateToast";
 
@@ -206,10 +208,11 @@ export function App() {
 
 /** Sessions and the places of the app: a column on wide screens, a drawer on phones. */
 function AppSidebar({ route, demo }: { route: Route; demo: boolean }) {
-	const { t } = useI18n();
+	const { t, explain } = useI18n();
 	const client = useQueryClient();
 	const { isMobile, setOpenMobile } = useSidebar();
 	const sessions = useQuery({ queryKey: ["sessions"], queryFn: api.sessions });
+	const listState = sessionsListState(sessions);
 	const [deleting, setDeleting] = useState<{ id: string; title: string }>();
 	const active = route.view === "chat" ? route.sessionId : undefined;
 	// On a phone the drawer closes once a place is chosen.
@@ -318,60 +321,81 @@ function AppSidebar({ route, demo }: { route: Route; demo: boolean }) {
 						</SidebarGroupLabel>
 						<SidebarGroupContent>
 							<SidebarMenu>
-								{sessions.data?.map((session) => (
-									<SidebarMenuItem key={session.id}>
-										<SidebarMenuButton
-											isActive={session.id === active}
-											onClick={close}
-											render={
-												<a
-													href={
-														route.view === "chat" && route.talk
-															? href.talk(session.id)
-															: href.session(session.id)
-													}
-													title={session.title}
-													aria-current={
-														session.id === active ? "page" : undefined
-													}
-												/>
-											}
-											className="h-10 rounded-lg data-active:shadow-[inset_0_0_0_1px_#2c2c32]"
+								{listState === "loading" && (
+									<li className="px-2 py-2 text-sm text-dim group-data-[collapsible=icon]:hidden">
+										{t("nav.sessionsLoading")}
+									</li>
+								)}
+								{listState === "error" && (
+									<li className="flex flex-col items-start gap-2 px-2 py-2 group-data-[collapsible=icon]:hidden">
+										<p className="text-sm text-danger" role="alert">
+											{explain(sessions.error)}
+										</p>
+										<Button
+											variant="outline"
+											size="sm"
+											onClick={() => void sessions.refetch()}
+											disabled={sessions.isFetching}
 										>
-											<span className="truncate">{session.title}</span>
-										</SidebarMenuButton>
-										<DropdownMenu>
-											<DropdownMenuTrigger
+											{t("nav.sessionsRetry")}
+										</Button>
+									</li>
+								)}
+								{listState === "list" &&
+									sessions.data?.map((session) => (
+										<SidebarMenuItem key={session.id}>
+											<SidebarMenuButton
+												isActive={session.id === active}
+												onClick={close}
 												render={
-													<SidebarMenuAction
-														showOnHover
-														className="top-2"
-														aria-label={t("nav.sessionActions", {
-															title: session.title,
-														})}
+													<a
+														href={
+															route.view === "chat" && route.talk
+																? href.talk(session.id)
+																: href.session(session.id)
+														}
+														title={session.title}
+														aria-current={
+															session.id === active ? "page" : undefined
+														}
 													/>
 												}
+												className="h-10 rounded-lg data-active:shadow-[inset_0_0_0_1px_#2c2c32]"
 											>
-												<MoreHorizontal />
-											</DropdownMenuTrigger>
-											<DropdownMenuContent side="right" align="start">
-												<DropdownMenuItem
-													variant="destructive"
-													onClick={() =>
-														setDeleting({
-															id: session.id,
-															title: session.title,
-														})
+												<span className="truncate">{session.title}</span>
+											</SidebarMenuButton>
+											<DropdownMenu>
+												<DropdownMenuTrigger
+													render={
+														<SidebarMenuAction
+															showOnHover
+															className="top-2"
+															aria-label={t("nav.sessionActions", {
+																title: session.title,
+															})}
+														/>
 													}
 												>
-													<Trash2 />
-													{t("nav.delete")}
-												</DropdownMenuItem>
-											</DropdownMenuContent>
-										</DropdownMenu>
-									</SidebarMenuItem>
-								))}
-								{sessions.data?.length === 0 && (
+													<MoreHorizontal />
+												</DropdownMenuTrigger>
+												<DropdownMenuContent side="right" align="start">
+													<DropdownMenuItem
+														variant="destructive"
+														onClick={() =>
+															setDeleting({
+																id: session.id,
+																title: session.title,
+															})
+														}
+													>
+														<Trash2 />
+														{t("nav.delete")}
+													</DropdownMenuItem>
+												</DropdownMenuContent>
+											</DropdownMenu>
+										</SidebarMenuItem>
+									))}
+								{listState === "empty" && (
 									<li className="px-2 py-2 text-sm text-dim group-data-[collapsible=icon]:hidden">
 										{t("nav.noSessions")}
 									</li>
@@ -500,7 +524,7 @@ function SessionHeader({
 }) {
 	const { t } = useI18n();
 	const sessions = useQuery({ queryKey: ["sessions"], queryFn: api.sessions });
-	const title = sessions.data?.find((s) => s.id === route.sessionId)?.title;
+	const title = sessionHeaderTitle(route.sessionId, sessions.data, t);
 	const go = (talk: boolean) =>
 		navigate(
 			route.sessionId
@@ -516,7 +540,7 @@ function SessionHeader({
 		<header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-3 border-b border-[#1a1a1e] px-4 py-3 md:h-14 md:flex-nowrap md:px-4 md:py-0">
 			<SidebarTrigger className="size-11 rounded-xl border border-line bg-panel md:size-9 md:border-0 md:bg-transparent" />
 			<h1 className="min-w-0 flex-1 truncate text-[15px] font-medium">
-				{title ?? t("nav.newSession")}
+				{title}
 			</h1>
 			{!demo && (
 				<Tabs
