@@ -777,6 +777,8 @@
 	"nav.session": "Sessão",
 	"nav.sessionActions": "Opções de {title}",
 	"nav.sessions": "Sessões",
+	"nav.sessionsLoading": "Carregando sessões…",
+	"nav.sessionsRetry": "Tentar de novo",
 	"nav.settings": "Configurações",
 	"picker.best": "Melhor para você",
 	"picker.bestHere": "Melhor para este computador",
