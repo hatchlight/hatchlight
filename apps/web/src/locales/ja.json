@@ -758,6 +758,8 @@
 	"nav.session": "セッション",
 	"nav.sessionActions": "{title} のオプション",
 	"nav.sessions": "セッション",
+	"nav.sessionsLoading": "セッションを読み込み中…",
+	"nav.sessionsRetry": "再試行",
 	"nav.settings": "設定",
 	"picker.best": "あなたにおすすめ",
 	"picker.bestHere": "このコンピューターにおすすめ",
