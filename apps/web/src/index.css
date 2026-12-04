@@ -190,8 +190,8 @@
 	/* A switch or a box answers the pointer, also over the text that sets it. */
 	@media (hover: hover) {
 		:where([role="switch"], [role="checkbox"], [role="radio"]):not(
-				[data-disabled]
-			):hover,
+			[data-disabled]
+		):hover,
 		label:hover
 			:where([role="switch"], [role="checkbox"], [role="radio"]):not(
 				[data-disabled]

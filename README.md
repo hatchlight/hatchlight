@@ -121,9 +121,10 @@ settings that made it, and you can search it.
 A short guided tour, offered after the first picture and kept under
 **Tutorial**, shows where models, styles, cloud keys and the gallery are.
 
-The interface speaks English and Brazilian Portuguese, works on phones and
-tablets as well as desktops, and can be used with the keyboard and a screen
-reader. More languages are welcome: see [Translate](CONTRIBUTING.md#translate).
+The interface speaks English, Brazilian Portuguese, Spanish, German, French and
+Japanese, works on phones and tablets as well as desktops, and can be used with
+the keyboard and a screen reader. More languages are welcome: see
+[Translate](CONTRIBUTING.md#translate).
 
 ## Where it runs
 
@@ -262,6 +263,21 @@ welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how the project is laid
 out, how to run it while developing, and what a pull request needs. Everyone
 taking part follows the [code of conduct](CODE_OF_CONDUCT.md). To report a
 security problem, see [SECURITY.md](SECURITY.md).
+
+New here? Pick one of the
+[good first issues](https://github.com/hatchlight/hatchlight/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+or read [How to contribute / Start here](https://github.com/hatchlight/hatchlight/issues/163).
+
+### Contributors
+
+Thank you to everyone who has had a change merged:
+
+- [@brunobertozzo](https://github.com/brunobertozzo): the refreshed Hatchlight
+  branding ([#119](https://github.com/hatchlight/hatchlight/pull/119)).
+- [@Dicka18](https://github.com/Dicka18): every interface language in the
+  README ([#152](https://github.com/hatchlight/hatchlight/pull/152)).
+- [@shengwen0928](https://github.com/shengwen0928): a loading and error state
+  for the sessions list ([#154](https://github.com/hatchlight/hatchlight/pull/154)).
 
 ## License
 

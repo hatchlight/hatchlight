@@ -11,7 +11,7 @@ export default defineConfig({
 	},
 	build: {
 		// The desktop app shows the splash while its server starts.
-		rollupOptions: { input: ["index.html", "splash.html"] },
+		rolldownOptions: { input: ["index.html", "splash.html"] },
 	},
 	server: {
 		port: 5173,
