@@ -585,6 +585,7 @@
 	"lightbox.ratio": "Proporção",
 	"lightbox.seed": "Seed",
 	"lightbox.style": "Estilo",
+	"live.disconnected": "A conexão ao vivo caiu. Reconectando…",
 	"loras.add": "Adicionar um LoRA",
 	"loras.adding": "Adicionando {name} ({size})…",
 	"loras.base.flux": "FLUX.1",

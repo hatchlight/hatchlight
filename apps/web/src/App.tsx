@@ -59,7 +59,7 @@ import { onLinks } from "./desktop";
 import { TourProvider, useTour } from "./GuidedTour";
 import { useI18n } from "./i18n";
 import { KeysLostToast } from "./KeysLostToast";
-import { useLiveJobs } from "./live";
+import { useEventsConnected, useLiveJobs } from "./live";
 import { href, navigate, type Route, useRoute } from "./route";
 import { sessionHeaderTitle, sessionsListState } from "./sessions";
 import type { ChapterId } from "./tour";
@@ -96,6 +96,21 @@ function sidebarStartsOpen(): boolean {
 	} catch {
 		return true;
 	}
+}
+
+function LiveDisconnectedNotice() {
+	const { t } = useI18n();
+	const connected = useEventsConnected();
+	if (connected) return null;
+	return (
+		<p
+			role="note"
+			aria-live="polite"
+			className="shrink-0 border-b border-line bg-panel px-4 py-1.5 text-center text-xs leading-relaxed text-soft"
+		>
+			{t("live.disconnected")}
+		</p>
+	);
 }
 
 export function App() {
@@ -161,6 +176,7 @@ export function App() {
 					) : (
 						<MobileBar />
 					)}
+					<LiveDisconnectedNotice />
 					<div
 						key={scene}
 						className="scene-in flex min-h-0 flex-1 flex-col max-md:pb-[4.25rem]"

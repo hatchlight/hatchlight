@@ -585,6 +585,7 @@
 	"lightbox.ratio": "Format",
 	"lightbox.seed": "Seed",
 	"lightbox.style": "Stil",
+	"live.disconnected": "Die Live-Verbindung ist abgebrochen. Verbinde erneut…",
 	"loras.add": "LoRA hinzufügen",
 	"loras.adding": "{name} ({size}) wird hinzugefügt…",
 	"loras.base.flux": "FLUX.1",
