@@ -21,9 +21,9 @@
 		"check:layout": "bun scripts/check-layout.ts"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^2.6.8",
+		"@biomejs/biome": "^2.6.9",
 		"@types/bun": "latest",
-		"fast-check": "4.10.3",
+		"fast-check": "4.11.0",
 		"playwright-core": "1.65.1",
 		"typescript": "^7.0.2"
 	},
