@@ -574,6 +574,7 @@
 	"lightbox.ratio": "比率",
 	"lightbox.seed": "シード",
 	"lightbox.style": "スタイル",
+	"live.disconnected": "ライブ接続が切れました。再接続しています…",
 	"loras.add": "LoRA を追加",
 	"loras.adding": "{name}({size})を追加中…",
 	"loras.base.flux": "FLUX.1",
