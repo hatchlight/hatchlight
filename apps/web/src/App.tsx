@@ -99,6 +99,7 @@ function sidebarStartsOpen(): boolean {
 }
 
 export function App() {
+	const { t } = useI18n();
 	useLiveJobs();
 	const shown = useRoute();
 	// The desktop app was opened with a link, such as from Hugging Face.
@@ -152,10 +153,20 @@ export function App() {
 			className="relative h-full min-h-0"
 		>
 			<TourProvider>
+				<a
+					href="#main-content"
+					className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-bg focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-ink focus:shadow-md focus:ring-2 focus:ring-ring"
+				>
+					{t("nav.skipToContent")}
+				</a>
 				<UpdateToast />
 				{!demo && <KeysLostToast />}
 				<AppSidebar route={route} demo={demo} />
-				<SidebarInset className="min-h-0 overflow-hidden bg-bg">
+				<SidebarInset
+					id="main-content"
+					tabIndex={-1}
+					className="min-h-0 overflow-hidden bg-bg focus:outline-none"
+				>
 					{route.view === "chat" ? (
 						<SessionHeader route={route} demo={demo} />
 					) : (
