@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join, posix, win32 } from "node:path";
 import { APP_NAME, appEnv, LEGACY_NAME } from "./legacy";
 import { detectHardware } from "./local/hardware";
+import { programPath } from "./programs";
 
 type Exists = (path: string) => boolean;
 
@@ -85,9 +86,14 @@ const MODELS = ["models", "models-location.json"];
 export function plainPath(path: string): string {
 	return /^\\\\\?\\[A-Za-z]:\\/.test(path) ? path.slice(4) : path;
 }
-async function output(argv: string[]): Promise<string | null> {
+async function output([name = "", ...args]: string[]): Promise<string | null> {
 	try {
-		const child = Bun.spawn(argv, { stdout: "pipe", stderr: "ignore" });
+		const program = programPath(name);
+		if (!program) return null;
+		const child = Bun.spawn([program, ...args], {
+			stdout: "pipe",
+			stderr: "ignore",
+		});
 		const [text, code] = await Promise.all([
 			new Response(child.stdout).text(),
 			child.exited,
