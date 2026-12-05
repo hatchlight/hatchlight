@@ -275,9 +275,19 @@ Thank you to everyone who has had a change merged:
 - [@brunobertozzo](https://github.com/brunobertozzo): the refreshed Hatchlight
   branding ([#119](https://github.com/hatchlight/hatchlight/pull/119)).
 - [@Dicka18](https://github.com/Dicka18): every interface language in the
-  README ([#152](https://github.com/hatchlight/hatchlight/pull/152)).
+  README ([#152](https://github.com/hatchlight/hatchlight/pull/152)) and the
+  contributing guide brought in line with the packages and the CI
+  ([#153](https://github.com/hatchlight/hatchlight/pull/153)).
 - [@shengwen0928](https://github.com/shengwen0928): a loading and error state
-  for the sessions list ([#154](https://github.com/hatchlight/hatchlight/pull/154)).
+  for the sessions list ([#154](https://github.com/hatchlight/hatchlight/pull/154))
+  and a notice when the live event stream is disconnected
+  ([#167](https://github.com/hatchlight/hatchlight/pull/167)).
+- [@Divyanshgupta2580](https://github.com/Divyanshgupta2580): a skip link past
+  the sidebar for keyboard and screen reader users
+  ([#155](https://github.com/hatchlight/hatchlight/pull/155)).
+- [@omji48](https://github.com/omji48): missing translations of the site's
+  comparison and the gallery's rerun
+  ([#156](https://github.com/hatchlight/hatchlight/pull/156)).
 
 ## License
 
