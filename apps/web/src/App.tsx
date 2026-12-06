@@ -64,6 +64,7 @@ import { href, navigate, type Route, useRoute } from "./route";
 import { sessionHeaderTitle, sessionsListState } from "./sessions";
 import type { ChapterId } from "./tour";
 import { UpdateToast } from "./UpdateToast";
+import { ViewBoundary, ViewLoading } from "./ViewBoundary";
 
 const MAX_REFERENCES = 4;
 
@@ -192,39 +193,41 @@ export function App() {
 						key={scene}
 						className="scene-in flex min-h-0 flex-1 flex-col max-md:pb-[4.25rem]"
 					>
-						<Suspense fallback={null}>
-							{route.view === "chat" && route.talk && (
-								<Assistant
-									key={route.sessionId ?? "new"}
-									sessionId={route.sessionId}
-									addReference={addReference}
-								/>
-							)}
-							{route.view === "chat" && !route.talk && (
-								<Chat
-									key={route.sessionId ?? "new"}
-									sessionId={route.sessionId}
-									references={references}
-									setReferences={setReferences}
-									addReference={addReference}
-								/>
-							)}
-							{route.view === "gallery" && (
-								<Gallery addReference={addReference} />
-							)}
-							{route.view === "models" && <Models focus={route.focus} />}
-							{route.view === "hub" && (
-								<>
-									<Models />
-									<HubOpen target={route.target} />
-								</>
-							)}
-							{route.view === "ranking" && <RankingView />}
-							{route.view === "library" && <LibraryView />}
-							{route.view === "settings" && (
-								<Settings section={route.section} />
-							)}
-						</Suspense>
+						<ViewBoundary>
+							<Suspense fallback={<ViewLoading />}>
+								{route.view === "chat" && route.talk && (
+									<Assistant
+										key={route.sessionId ?? "new"}
+										sessionId={route.sessionId}
+										addReference={addReference}
+									/>
+								)}
+								{route.view === "chat" && !route.talk && (
+									<Chat
+										key={route.sessionId ?? "new"}
+										sessionId={route.sessionId}
+										references={references}
+										setReferences={setReferences}
+										addReference={addReference}
+									/>
+								)}
+								{route.view === "gallery" && (
+									<Gallery addReference={addReference} />
+								)}
+								{route.view === "models" && <Models focus={route.focus} />}
+								{route.view === "hub" && (
+									<>
+										<Models />
+										<HubOpen target={route.target} />
+									</>
+								)}
+								{route.view === "ranking" && <RankingView />}
+								{route.view === "library" && <LibraryView />}
+								{route.view === "settings" && (
+									<Settings section={route.section} />
+								)}
+							</Suspense>
+						</ViewBoundary>
 					</div>
 					<BottomNav route={route} demo={demo} />
 				</SidebarInset>
