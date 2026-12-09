@@ -288,6 +288,10 @@ Thank you to everyone who has had a change merged:
 - [@omji48](https://github.com/omji48): missing translations of the site's
   comparison and the gallery's rerun
   ([#156](https://github.com/hatchlight/hatchlight/pull/156)).
+- [@jay23606](https://github.com/jay23606): a loading state for lazy views and
+  recovery from view errors ([#170](https://github.com/hatchlight/hatchlight/pull/170)),
+  and a Content Security Policy on the desktop splash page
+  ([#171](https://github.com/hatchlight/hatchlight/pull/171)).
 
 ## License
 
