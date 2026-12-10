@@ -212,7 +212,16 @@ keeps nothing. On a Hatchlight server, only an admin, signed in, can add
 files from Hugging Face: an API token cannot.
 
 `hatchlight completions zsh` (or `bash`, `fish`) prints tab completion for
-your shell; its `--help` says where to put it.
+your shell. To have it in every terminal:
+
+```sh
+# bash: add to ~/.bashrc
+eval "$(hatchlight completions bash)"
+# zsh: add to ~/.zshrc
+source <(hatchlight completions zsh)
+# fish
+hatchlight completions fish > ~/.config/fish/completions/hatchlight.fish
+```
 
 Keys can also come from the environment: `FAL_KEY`, `OPENAI_API_KEY`,
 `GEMINI_API_KEY`, `REPLICATE_API_TOKEN`, `OPENROUTER_API_KEY`. Export them,
