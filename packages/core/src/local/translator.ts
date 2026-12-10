@@ -11,6 +11,7 @@ import {
 } from "../chat";
 import { CodedError } from "../errors";
 import type { LanguageModel, ReplyOptions } from "../improve";
+import { programFolder } from "../programs";
 import { TRANSLATE_INSTRUCTIONS, type Translator } from "../translate";
 import {
 	type PathMapper,
@@ -55,6 +56,7 @@ export const runOnce: RunOnce = async (argv, signal) => {
 	// Already given up: an abort listener would never fire.
 	signal.throwIfAborted();
 	const child = Bun.spawn(argv, {
+		cwd: programFolder(argv[0] ?? ""),
 		stdin: "ignore",
 		stdout: "pipe",
 		stderr: "pipe",

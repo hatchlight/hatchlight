@@ -13,7 +13,12 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { DEMO_ACCESS, ROUTE_ACCESS } from "./access";
-import { explainFailure, programEnv, runProgram } from "./agent-programs";
+import {
+	explainFailure,
+	findProgram,
+	programEnv,
+	runProgram,
+} from "./agent-programs";
 import {
 	type AgentId,
 	Agents,
@@ -874,7 +879,8 @@ test("agents are found where each system keeps them", async () => {
 });
 
 test("on Windows, only real programs are run, never .cmd files", async () => {
-	const bin = await temp();
+	// Whole on Windows too, as a network folder; here it is the same one.
+	const bin = `/${await temp()}`;
 	// Windows paths are joined with backslashes: names, on this system.
 	const at = (name: string) => `${bin}\\${name}`;
 	dirs.push(at("claude.exe"), at("codex.cmd"), at("code.cmd"));
@@ -1413,5 +1419,25 @@ test("only the owner connects agents, and nobody in a demo", () => {
 			expect(ROUTE_ACCESS[route]).toBe("owner");
 			expect(DEMO_ACCESS[route]).toBe("refused");
 		}
+	}
+});
+
+test("programs are found in whole folders only", async () => {
+	const bin = await temp();
+	await script(join(bin, "tool"), "");
+	const here = relative(process.cwd(), bin);
+	const find = (PATH: string, extra: string[] = []) =>
+		findProgram("tool", { env: { PATH }, platform: "linux", extra });
+	expect(await find(`${here}::.`, [here])).toBeNull();
+	expect((await find(here, [bin]))?.path).toBe(join(bin, "tool"));
+	// On Windows, "\\bin" is on whichever drive is current.
+	await writeFile(`${bin}\\tool.exe`, "");
+	dirs.push(`${bin}\\tool.exe`);
+	for (const PATH of [bin, `/${bin}`]) {
+		const found = await findProgram("tool.exe", {
+			env: { PATH },
+			platform: "win32",
+		});
+		expect(found?.path).toBe(PATH === bin ? undefined : `/${bin}\\tool.exe`);
 	}
 });

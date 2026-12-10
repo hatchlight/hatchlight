@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { totalmem } from "node:os";
+import { type FindProgram, programPath } from "../programs";
 import type { Gpu, Hardware } from "../types";
 
 export type { Gpu, GpuVendor, Hardware } from "../types";
@@ -8,20 +9,36 @@ export type { Gpu, GpuVendor, Hardware } from "../types";
 /** Runs a program and returns what it printed, or null if it could not run. */
 export type RunCommand = (argv: string[]) => Promise<string | null>;
 
-const runCommand: RunCommand = async (argv) => {
-	try {
-		const child = Bun.spawn(argv, { stdout: "pipe", stderr: "ignore" });
-		const timer = setTimeout(() => child.kill(), 5000);
-		const [text, code] = await Promise.all([
-			new Response(child.stdout).text(),
-			child.exited,
-		]);
-		clearTimeout(timer);
-		return code === 0 ? text : null;
-	} catch {
-		return null; // not installed
-	}
-};
+/** Runs programs by the whole path each is found at. */
+export const commandRunner =
+	(
+		find: FindProgram = programPath,
+		spawn: (
+			argv: string[],
+			options: { stdout: "pipe"; stderr: "ignore" },
+		) => Bun.Subprocess<"ignore", "pipe", "ignore"> = Bun.spawn,
+	): RunCommand =>
+	async ([name = "", ...args]) => {
+		try {
+			const program = find(name);
+			if (!program) return null;
+			const child = spawn([program, ...args], {
+				stdout: "pipe",
+				stderr: "ignore",
+			});
+			const timer = setTimeout(() => child.kill(), 5000);
+			const [text, code] = await Promise.all([
+				new Response(child.stdout).text(),
+				child.exited,
+			]);
+			clearTimeout(timer);
+			return code === 0 ? text : null;
+		} catch {
+			return null; // not installed
+		}
+	};
+
+const runCommand = commandRunner();
 
 const MIB = 1024 * 1024;
 

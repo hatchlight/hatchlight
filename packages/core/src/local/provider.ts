@@ -2,6 +2,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { NotFoundError, ValidationError } from "../errors";
 import { sniffMime } from "../mime";
+import { programFolder, programPath } from "../programs";
 import type {
 	ProviderAdapter,
 	ProviderContext,
@@ -132,6 +133,7 @@ export type Spawn = (argv: string[]) => {
 
 export const spawnProcess: Spawn = (argv) => {
 	const child = Bun.spawn(argv, {
+		cwd: programFolder(argv[0] ?? ""),
 		stdin: "ignore",
 		stdout: "pipe",
 		stderr: "pipe",
@@ -174,7 +176,9 @@ export const spawnProcess: Spawn = (argv) => {
 };
 
 export const windowsPath: PathMapper = async (path) => {
-	const child = Bun.spawn(["wslpath", "-w", path], { stdout: "pipe" });
+	const wslpath = programPath("wslpath");
+	if (!wslpath) throw new Error(`Could not translate ${path} for Windows`);
+	const child = Bun.spawn([wslpath, "-w", path], { stdout: "pipe" });
 	const text = (await new Response(child.stdout).text()).trim();
 	if ((await child.exited) !== 0 || !text) {
 		throw new Error(`Could not translate ${path} for Windows`);
