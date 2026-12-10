@@ -14,7 +14,8 @@ By taking part you agree to follow the [code of conduct](CODE_OF_CONDUCT.md).
 - **Fix or build something:** look for issues labeled
   `good first issue` or `help wanted`. For anything larger than a small fix,
   open an issue first so we can agree on the approach before you spend time
-  on it.
+  on it. New here? Read
+  [How to contribute / Start here](https://github.com/hatchlight/hatchlight/issues/163).
 - **Report a security problem:** privately, as [SECURITY.md](SECURITY.md)
   explains. Never in a public issue.
 
