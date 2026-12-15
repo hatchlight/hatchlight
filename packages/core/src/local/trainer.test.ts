@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { ValidationError } from "../errors";
 import type { TrainerEvent } from "../types";
 import { GpuLock } from "./gpu";
 import { LoraShelf } from "./loras";
-import { safetensors } from "./testing";
+import { safetensors, zip } from "./testing";
 import {
 	type BaseModel,
 	type RunProgram,
@@ -610,4 +610,34 @@ test("running out of graphics memory before the first step is tried once more", 
 	await trainer.train(request());
 	expect(await settled(trainer)).toMatchObject({ state: "done" });
 	expect(runs).toBe(2);
+});
+
+test("an install runs nothing by its name alone, nor in the current folder", async () => {
+	const started: { argv: string[]; cwd?: string }[] = [];
+	const { dir, trainer } = await setup({
+		ready: false,
+		run: (argv, { cwd }) => {
+			started.push({ argv, cwd });
+			return fakeProgram([], 0, async () => {
+				const to = argv.indexOf("-C");
+				if (to > 0) await Bun.write(join(argv[to + 1] as string, "uv"), "");
+			});
+		},
+	});
+	const inside = trainer as unknown as {
+		download(file: unknown, path: string): Promise<void>;
+		installNow(platform: "linux", signal: AbortSignal): Promise<void>;
+	};
+	inside.download = async (_, path) => {
+		await Bun.write(
+			path,
+			zip([{ name: "sd-scripts/train.py", data: new Uint8Array() }]),
+		);
+	};
+	await inside.installNow("linux", new AbortController().signal);
+	expect(started).toHaveLength(4);
+	for (const { argv } of started) expect(isAbsolute(argv[0] ?? "")).toBe(true);
+	// Python imports from the folder it runs in.
+	expect(started.at(-1)?.argv[1]).toBe("-c");
+	expect(started.at(-1)?.cwd).toBe(dir);
 });

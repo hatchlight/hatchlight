@@ -11,6 +11,7 @@ import {
 import { freemem } from "node:os";
 import { dirname, join } from "node:path";
 import { CodedError, describeError, ValidationError } from "../errors";
+import { type FindProgram, programPath } from "../programs";
 import type {
 	TrainerEvent,
 	TrainerInstallStep,
@@ -136,6 +137,24 @@ export type RunProgram = (
 	kill(): void;
 };
 
+/** Stops a program on Windows, with everything it started. */
+export function stopTree(
+	child: { pid: number; kill(): void },
+	find: FindProgram = programPath,
+	spawn: (
+		argv: string[],
+		options: { stdout: "ignore"; stderr: "ignore" },
+	) => unknown = Bun.spawn,
+): void {
+	const taskkill = find("taskkill");
+	if (taskkill) {
+		spawn([taskkill, "/T", "/F", "/PID", String(child.pid)], {
+			stdout: "ignore",
+			stderr: "ignore",
+		});
+	} else child.kill();
+}
+
 export const runProgram: RunProgram = (argv, options) => {
 	const child = Bun.spawn(argv, {
 		cwd: options.cwd,
@@ -188,12 +207,8 @@ export const runProgram: RunProgram = (argv, options) => {
 			// Never a process that has ended: Windows gives its number to others.
 			if (child.exitCode != null || child.signalCode != null) return;
 			// On Windows the scripts' own children go too.
-			if (process.platform === "win32") {
-				Bun.spawn(["taskkill", "/T", "/F", "/PID", String(child.pid)], {
-					stdout: "ignore",
-					stderr: "ignore",
-				});
-			} else child.kill();
+			if (process.platform === "win32") stopTree(child);
+			else child.kill();
 		},
 	};
 };
@@ -673,7 +688,13 @@ export class Trainer {
 		else {
 			await Bun.write(this.path("uv", ".keep"), "");
 			await this.step(
-				["tar", "-xzf", uvArchive, "-C", this.path("uv")],
+				[
+					programPath("tar") ?? "/usr/bin/tar",
+					"-xzf",
+					uvArchive,
+					"-C",
+					this.path("uv"),
+				],
 				signal,
 			);
 		}
@@ -755,6 +776,8 @@ export class Trainer {
 					"import sys, torch; sys.exit(0 if torch.cuda.is_available() else 3)",
 				],
 				signal,
+				// Python imports from the folder it runs in.
+				dir,
 			);
 		} catch (error) {
 			// Only its own answer means no card; anything else is a broken install.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { writeSync } from "node:fs";
 import { statfs } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
 	appEnv,
@@ -29,6 +29,7 @@ import {
 	serveWeb,
 } from "@hatchlight/server";
 import { COMMANDS, commandList } from "./commands";
+import { leaveFolder } from "./folder";
 import { openInBrowser } from "./launcher";
 import { resourcesDir } from "./resources";
 
@@ -152,14 +153,25 @@ if (parentPid != null && !(Number.isInteger(parentPid) && parentPid > 0)) {
 	process.exit(1);
 }
 
-const resources = resourcesDir(values.resources);
+// Made whole before the current folder is left; agents read them later.
+const found = resourcesDir(values.resources);
+const resources = found && resolve(found);
+if (values["data-dir"]) values["data-dir"] = resolve(values["data-dir"]);
+const dataDir = resolve(values["data-dir"] ?? defaultDataDir());
+try {
+	leaveFolder();
+} catch (error) {
+	console.error(
+		`Hatchlight could not leave the folder it was started in: ${(error as Error).message}`,
+	);
+	process.exit(1);
+}
 
 // A compiled binary has no source tree around it, so it is told where things are.
 const WEB_DIST = resources
 	? join(resources, "web")
 	: join(import.meta.dir, "..", "..", "..", "apps", "web", "dist");
 const migrationsDir = resources ? join(resources, "drizzle") : undefined;
-const dataDir = values["data-dir"] ?? defaultDataDir();
 // An explicit data directory keeps everything inside it, models included,
 // unless HATCHLIGHT_MODELS_DIR names another place for them. So does a
 // server: its folder is not chosen from a browser. Otherwise the folder can
