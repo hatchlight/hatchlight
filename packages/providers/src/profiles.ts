@@ -187,6 +187,7 @@ const CLOUD: Record<string, ModelProfile> = {
 	"openrouter/black-forest-labs/flux-3-image": PROFILES.fluxPro,
 	"fal/fal-ai/nano-banana": PROFILES.nanoBanana,
 	"fal/fal-ai/z-image/turbo": PROFILES.zImage,
+	"imagineart/z-image-turbo": PROFILES.zImage,
 	"fal/fal-ai/ideogram/character": PROFILES.ideogramCharacter,
 	"google/gemini-2.5-flash-image": PROFILES.nanoBanana,
 	"openrouter/google/gemini-nano-banana-2.1": PROFILES.nanoBanana,

@@ -1,6 +1,7 @@
 import type { ProviderAdapter } from "@hatchlight/core";
 import { FalProvider } from "./fal";
 import { GoogleProvider } from "./google";
+import { ImagineArtProvider } from "./imagineart";
 import { OpenAIProvider } from "./openai";
 import { OpenRouterProvider } from "./openrouter";
 import { withProfiles } from "./profiles";
@@ -10,6 +11,7 @@ export { CloudChatModel, geminiContents, geminiReply } from "./chat-models";
 export { builtinEngines } from "./engines";
 export { FalProvider } from "./fal";
 export { GoogleProvider } from "./google";
+export { ImagineArtProvider } from "./imagineart";
 export { builtinLocalModels } from "./local-models";
 export { OpenAIProvider } from "./openai";
 export { OpenRouterProvider } from "./openrouter";
@@ -25,5 +27,6 @@ export function builtinProviders(): ProviderAdapter[] {
 		new GoogleProvider(),
 		new ReplicateProvider(),
 		new OpenRouterProvider(),
+		new ImagineArtProvider(),
 	].map(withProfiles);
 }
