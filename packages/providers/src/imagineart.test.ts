@@ -37,7 +37,7 @@ test("submits a generation and polls it to its picture", async () => {
 	expect(calls[0]).toEqual({
 		url: "https://api.imagine.art/v1/image/generate",
 		method: "POST",
-		auth: "Bearer test-key",
+		auth: "Bearer k",
 		body: {
 			model: "imagineart-2.0",
 			input: { prompt: "a red fox", aspect_ratio: "16:9" },
@@ -55,7 +55,7 @@ test("submits a generation and polls it to its picture", async () => {
 		},
 	]);
 	expect(calls.slice(1).map((c) => c.url)).toEqual([STATUS, STATUS, STATUS]);
-	expect(calls.every((c) => c.auth === "Bearer test-key")).toBe(true);
+	expect(calls.every((c) => c.auth === "Bearer k")).toBe(true);
 });
 
 test("a rejected submission surfaces ImagineArt's message", async () => {
