@@ -57,6 +57,7 @@ export const KEY_PAGES: Record<string, string> = {
 	google: "https://aistudio.google.com/apikey",
 	replicate: "https://replicate.com/account/api-tokens",
 	openrouter: "https://openrouter.ai/settings/keys",
+	imagineart: "https://platform.imagine.art/keys",
 };
 
 /** A model a person can choose: one on this computer, or one in the cloud. */
