@@ -14,7 +14,7 @@
     },
     "apps/desktop": {
       "name": "@hatchlight/desktop",
-      "version": "0.9.1",
+      "version": "0.10.0",
       "devDependencies": {
         "@tauri-apps/cli": "2.13.0",
       },
