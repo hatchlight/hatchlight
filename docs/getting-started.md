@@ -435,18 +435,18 @@ what you did, what happened, and your system and graphics card.
 Hatchlight can be used with the keyboard. On macOS, **Cmd** works wherever
 the table says **Ctrl**.
 
-| Keys | What it does |
-| --- | --- |
-| Tab | The first thing Tab reaches is a "Skip to main content" link |
-| Ctrl+B | Show or hide the sidebar (not while typing in an input, textarea or editable text) |
-| Enter, in the prompt | Send the prompt |
-| Shift+Enter, in the prompt | Start a new line (an input method composing a word keeps its Enter) |
-| Escape, on a wide window | Close the opened panel |
-| ArrowRight / ArrowLeft, in the guided tour | Next step / previous step (not on the first step) |
-| Escape, in the guided tour | Stop the tour |
-| Arrow keys, on the crop area | Move the crop |
-| Shift+Arrow keys, on the crop area | Make the crop larger or smaller |
-| Arrow keys, on the extend area | Move the added picture |
+| Keys                                       | What it does                                                                       |
+| ------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Tab                                        | The first thing Tab reaches is a "Skip to main content" link                       |
+| Ctrl+B                                     | Show or hide the sidebar (not while typing in an input, textarea or editable text) |
+| Enter, in the prompt                       | Send the prompt                                                                    |
+| Shift+Enter, in the prompt                 | Start a new line (an input method composing a word keeps its Enter)                |
+| Escape, on a wide window                   | Close the opened panel                                                             |
+| ArrowRight / ArrowLeft, in the guided tour | Next step / previous step (not on the first step)                                  |
+| Escape, in the guided tour                 | Stop the tour                                                                      |
+| Arrow keys, on the crop area               | Move the crop                                                                      |
+| Shift+Arrow keys, on the crop area         | Make the crop larger or smaller                                                    |
+| Arrow keys, on the extend area             | Move the added picture                                                             |
 
 ## Words used here
 
