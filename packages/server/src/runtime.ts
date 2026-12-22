@@ -747,7 +747,15 @@ export async function privateDatabase(
 }
 
 /** Wires the core on a data directory. Call `start()` once ready to run jobs. */
-export async function createRuntime(options: RuntimeOptions): Promise<Runtime> {
+export async function createRuntime(given: RuntimeOptions): Promise<Runtime> {
+	// Made whole: engines and the trainer run in folders of their own.
+	const whole = (dir?: string) => (dir ? resolve(dir) : undefined);
+	const options = {
+		...given,
+		dataDir: resolve(given.dataDir),
+		modelsDir: whole(given.modelsDir),
+		trainerDir: whole(given.trainerDir),
+	};
 	const fake = appEnv(process.env, "FAKE") === "1";
 	const offered = [...(options.providers ?? builtinProviders())];
 	if (fake) {

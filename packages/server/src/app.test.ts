@@ -10,7 +10,7 @@ import {
 	utimes,
 } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import {
 	type ChatModel,
 	type ChatReply,
@@ -1791,4 +1791,22 @@ test("only local image models can be preferred, one kind at a time", async () =>
 		post("/api/settings", { blindPicks: true }, "PUT"),
 	]);
 	expect(await kept()).toEqual({ portrait: "local/tiny", text: "local/tiny" });
+});
+
+test("folders given from the current one are made whole for what runs elsewhere", async () => {
+	const root = await mkdtemp(join(tmpdir(), "hatchlight-whole-"));
+	const here = (name: string) => relative(process.cwd(), join(root, name));
+	const { runtime } = await setup({
+		dataDir: here("data"),
+		modelsDir: here("models"),
+		trainerDir: here("trainer"),
+	});
+	expect((await runtime.models.list()).disk.path).toBe(join(root, "models"));
+	const trainer = runtime.trainer as unknown as { options: { dir: string } };
+	expect(trainer.options.dir).toBe(join(root, "trainer"));
+	cleanups.push(() => rm(root, { recursive: true }));
+	const other = await setup({ dataDir: here("other") });
+	expect((await other.runtime.models.list()).disk.path).toBe(
+		join(root, "other", "models"),
+	);
 });

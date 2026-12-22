@@ -31,6 +31,7 @@ export * from "./local/trainer";
 export * from "./local/translator";
 export * from "./mime";
 export * from "./paths";
+export * from "./programs";
 export * from "./provider";
 export * from "./ranking";
 export * from "./secrets";

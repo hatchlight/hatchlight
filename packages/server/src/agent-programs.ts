@@ -2,7 +2,13 @@ import { spawn } from "node:child_process";
 import { constants } from "node:fs";
 import { access, realpath, stat } from "node:fs/promises";
 import { posix, win32 } from "node:path";
-import { APP_NAME, envVariable, LEGACY_NAME } from "@hatchlight/core";
+import {
+	APP_NAME,
+	envVariable,
+	LEGACY_NAME,
+	pathFolders,
+	safeFolder,
+} from "@hatchlight/core";
 
 type Env = Record<string, string | undefined>;
 
@@ -24,11 +30,10 @@ export async function findProgram(
 	const windows = options.platform === "win32";
 	const path = windows ? win32 : posix;
 	const folders = [
-		...(env.PATH ?? env.Path ?? "").split(path.delimiter),
-		...(options.extra ?? []),
+		...pathFolders(env, options.platform),
+		...(options.extra ?? []).filter((folder) => path.isAbsolute(folder)),
 	];
 	for (const folder of folders) {
-		if (!path.isAbsolute(folder)) continue;
 		const file = `${folder}${/[\\/]$/.test(folder) ? "" : path.sep}${name}`;
 		try {
 			if (!(await stat(file)).isFile()) continue;
@@ -79,7 +84,7 @@ export function runProgram(
 	const windows = process.platform === "win32";
 	return new Promise((done) => {
 		const child = spawn(program, args, {
-			cwd: "/",
+			cwd: safeFolder(),
 			env: options.env,
 			stdio: ["ignore", "pipe", "pipe"],
 			shell: false,
