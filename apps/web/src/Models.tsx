@@ -172,7 +172,7 @@ function Demos({ model }: { model: LocalModelStatus }) {
 						aria-label={t("models.demo.enlarge", {
 							caption: demo.caption ?? t("models.demo.sampleShort"),
 						})}
-						className={`block h-full w-full cursor-zoom-in outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset ${
+						className={`block h-full w-full cursor-zoom-in outline-none transition-opacity hover:opacity-85 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset ${
 							loaded.includes(index) ? "" : "developing"
 						}`}
 					>
@@ -861,7 +861,7 @@ function categoryBody(t: I18n["t"], category: LocalCategory): string {
 
 /** What narrows the catalog, quiet until it is on. */
 const CHIP =
-	"min-h-10 rounded-lg px-3 font-normal text-dim hover:text-ink aria-pressed:bg-panel-2 aria-pressed:text-ink";
+	"min-h-10 rounded-lg px-3 font-normal text-dim hover:text-ink aria-pressed:bg-panel-2 aria-pressed:text-ink aria-pressed:hover:bg-line";
 
 const ALL_CATEGORIES = ["all", ...CATEGORIES] as const;
 
@@ -962,7 +962,7 @@ function Catalog({ view, focus }: { view: LocalModelsView; focus?: string }) {
 					<Button
 						variant="link"
 						onClick={() => setFilter(NO_FILTER)}
-						className="min-h-10 px-1 text-ink underline"
+						className="min-h-10 px-1 text-ink underline hover:text-pink"
 					>
 						{t("models.filter.clear")}
 					</Button>

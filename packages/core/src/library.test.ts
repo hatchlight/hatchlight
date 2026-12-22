@@ -77,7 +77,7 @@ async function boot() {
 }
 
 test("in a comparison each model gets its family's LoRAs, and none is refused", async () => {
-	const { service, provider, registry, loras } = await boot();
+	const { service, engine, provider, registry, loras } = await boot();
 	const [spec] = provider.listModels();
 	const of = (id: string, loraBase: "sdxl" | "z-image") => ({
 		...(spec as ModelSpec),
@@ -110,6 +110,8 @@ test("in a comparison each model gets its family's LoRAs, and none is refused", 
 	// For no model here: it stays, and the provider says what is wrong.
 	expect(await sent(["f"])).toEqual([["f"], ["f"]]);
 	expect(await sent(["rexy"], ["fake/two"])).toEqual([["rexy"]]);
+	// The jobs this made run on their own: wait for them before the folder is removed.
+	await engine.idle();
 });
 
 const ana: UserContext = { userId: "ana" };

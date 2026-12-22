@@ -17,6 +17,7 @@ to run Hatchlight for a household or a team, see
 - [Follow a guide picture](#follow-a-guide-picture)
 - [The gallery](#the-gallery)
 - [Your own styles: LoRAs and models](#your-own-styles)
+- [Coming from ComfyUI or another app](#coming-from-comfyui-or-another-app)
 - [Characters and styles](#characters-and-styles)
 - [When something goes wrong](#when-something-goes-wrong)
 - [Words used here](#words-used-here)
@@ -135,6 +136,7 @@ Hatchlight use your account.
 | Google     | [aistudio.google.com/apikey](https://aistudio.google.com/apikey)             |
 | Replicate  | [replicate.com/account/api-tokens](https://replicate.com/account/api-tokens) |
 | OpenRouter | [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys)           |
+| ImagineArt | [platform.imagine.art/keys](https://platform.imagine.art/keys)               |
 
 fal and Replicate each give access to many picture and video models with one
 key. OpenAI, Google and OpenRouter keys also run the assistant (see
@@ -328,6 +330,22 @@ A LoRA is a small file that teaches a model a style or a subject. On the
 To use a LoRA, choose it under **More > Styles (LoRA)** in the **Advanced** view,
 with a model of its family. Its trigger word is added to your prompt for
 you.
+
+## Coming from ComfyUI or another app
+
+Hatchlight is its own app, not a ComfyUI node or workflow. It can still use
+the models you already have in ComfyUI, AUTOMATIC1111, Forge, Forge Neo,
+SwarmUI or Stability Matrix, where they are:
+
+- In the app, open **Models > Models from other apps** and add that app's
+  folder (or its models folder), or pick it when Hatchlight finds it.
+- In a terminal, run `hatchlight folders add ~/ComfyUI` (with your own path).
+
+Its SDXL and SD 1.5 checkpoints, and its LoRAs for a family Hatchlight runs,
+then show up with yours. Nothing is copied, moved or deleted, and other files
+are counted as skipped. Removing the folder later leaves its files where they
+are. On a server in Docker, mount the folder into the container first: see
+[Self-hosting](self-hosting.md#settings).
 
 ## Characters and styles
 

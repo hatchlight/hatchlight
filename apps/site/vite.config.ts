@@ -8,7 +8,7 @@ import { PAGES } from "./src/pages";
 export default defineConfig({
 	base: "/",
 	build: {
-		rollupOptions: {
+		rolldownOptions: {
 			input: Object.fromEntries(
 				LANGUAGES.flatMap((language) =>
 					PAGES.map((page) => [

@@ -69,9 +69,10 @@ pictures, and several Hatchlight windows share one graphics card without
 running out of memory.
 
 **Models in the cloud, on your keys.** [fal](https://fal.ai),
-[Replicate](https://replicate.com), [OpenRouter](https://openrouter.ai), OpenAI
-and Google Gemini: FLUX, GPT Image, Nano Banana, Veo, Kling, Hailuo, Wan,
-Seedream, Runway and more. Each result shows what it cost.
+[Replicate](https://replicate.com), [OpenRouter](https://openrouter.ai), OpenAI,
+Google Gemini and [ImagineArt](https://imagine.art): FLUX, GPT Image, Nano
+Banana, Veo, Kling, Hailuo, Wan, Seedream, Runway, ImagineArt 2.0 and more.
+Each result shows what it cost.
 
 **Edit what you made.** Any picture can be the reference for the next prompt or
 the first frame of a video. Change it a little or a lot, paint a mask and redraw
@@ -87,7 +88,8 @@ Z-Image, and your own SDXL or SD 1.5 checkpoints, or
 train an SDXL LoRA from your pictures: Hatchlight writes the captions, shows
 sample pictures while it learns, and lets you keep an earlier step. Already
 have models in ComfyUI, AUTOMATIC1111, Forge, Forge Neo, SwarmUI or Stability Matrix? Point
-Hatchlight at that folder and it uses them where they are, without copying.
+Hatchlight at that folder and it uses them where they are, without copying
+([how](docs/getting-started.md#coming-from-comfyui-or-another-app)).
 From Hugging Face, `hatchlight install hf:owner/repo` (or a
 `hatchlight://hf/owner/repo` link) adds a catalog model, an SDXL or SD 1.5
 checkpoint, or a LoRA, once it has shown you the size and license.
@@ -121,9 +123,10 @@ settings that made it, and you can search it.
 A short guided tour, offered after the first picture and kept under
 **Tutorial**, shows where models, styles, cloud keys and the gallery are.
 
-The interface speaks English and Brazilian Portuguese, works on phones and
-tablets as well as desktops, and can be used with the keyboard and a screen
-reader. More languages are welcome: see [Translate](CONTRIBUTING.md#translate).
+The interface speaks English, Brazilian Portuguese, Spanish, German, French and
+Japanese, works on phones and tablets as well as desktops, and can be used with
+the keyboard and a screen reader. More languages are welcome: see
+[Translate](CONTRIBUTING.md#translate).
 
 ## Where it runs
 
@@ -176,7 +179,8 @@ bun run start
 
 This opens `http://localhost:4096`. `bun run start --help` lists the options.
 Keys can also come from the environment: `FAL_KEY`, `OPENAI_API_KEY`,
-`GEMINI_API_KEY`, `REPLICATE_API_TOKEN`, `OPENROUTER_API_KEY`. Export them,
+`GEMINI_API_KEY`, `REPLICATE_API_TOKEN`, `OPENROUTER_API_KEY`,
+`IMAGINE_API_KEY`. Export them,
 or save them in the app: the desktop app does not read a `.env` file.
 
 **As a server** for the people of your home or a small team, on a home
@@ -262,6 +266,35 @@ welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how the project is laid
 out, how to run it while developing, and what a pull request needs. Everyone
 taking part follows the [code of conduct](CODE_OF_CONDUCT.md). To report a
 security problem, see [SECURITY.md](SECURITY.md).
+
+New here? Pick one of the
+[good first issues](https://github.com/hatchlight/hatchlight/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+or read [How to contribute / Start here](https://github.com/hatchlight/hatchlight/issues/163).
+
+### Contributors
+
+Thank you to everyone who has had a change merged:
+
+- [@brunobertozzo](https://github.com/brunobertozzo): the refreshed Hatchlight
+  branding ([#119](https://github.com/hatchlight/hatchlight/pull/119)).
+- [@Dicka18](https://github.com/Dicka18): every interface language in the
+  README ([#152](https://github.com/hatchlight/hatchlight/pull/152)) and the
+  contributing guide brought in line with the packages and the CI
+  ([#153](https://github.com/hatchlight/hatchlight/pull/153)).
+- [@shengwen0928](https://github.com/shengwen0928): a loading and error state
+  for the sessions list ([#154](https://github.com/hatchlight/hatchlight/pull/154))
+  and a notice when the live event stream is disconnected
+  ([#167](https://github.com/hatchlight/hatchlight/pull/167)).
+- [@Divyanshgupta2580](https://github.com/Divyanshgupta2580): a skip link past
+  the sidebar for keyboard and screen reader users
+  ([#155](https://github.com/hatchlight/hatchlight/pull/155)).
+- [@omji48](https://github.com/omji48): missing translations of the site's
+  comparison and the gallery's rerun
+  ([#156](https://github.com/hatchlight/hatchlight/pull/156)).
+- [@jay23606](https://github.com/jay23606): a loading state for lazy views and
+  recovery from view errors ([#170](https://github.com/hatchlight/hatchlight/pull/170)),
+  and a Content Security Policy on the desktop splash page
+  ([#171](https://github.com/hatchlight/hatchlight/pull/171)).
 
 ## License
 

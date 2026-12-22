@@ -3,18 +3,20 @@ import type { I18n } from "./i18n";
 type Formatter = Pick<I18n, "t" | "number">;
 
 export function duration(i18n: Formatter, ms: number): string {
-	const seconds = Math.max(0, ms) / 1000;
-	if (seconds < 60) {
+	// Round first, then pick the unit, so 59.95 s reads "1m 0s", not "60.0s".
+	const tenths = Math.round(Math.max(0, ms) / 100);
+	if (tenths < 600) {
 		return i18n.t("format.seconds", {
-			seconds: i18n.number(seconds, {
+			seconds: i18n.number(tenths / 10, {
 				minimumFractionDigits: 1,
 				maximumFractionDigits: 1,
 			}),
 		});
 	}
+	const seconds = Math.round(Math.max(0, ms) / 1000);
 	return i18n.t("format.minutesSeconds", {
 		minutes: Math.floor(seconds / 60),
-		seconds: Math.round(seconds % 60),
+		seconds: seconds % 60,
 	});
 }
 
@@ -31,13 +33,11 @@ export function usd(i18n: Formatter, value: number): string {
 /** A rough time left, for long downloads. */
 export function remaining(i18n: Formatter, seconds: number): string {
 	if (seconds < 60) return i18n.t("format.remaining.underMinute");
-	if (seconds < 3600) {
-		return i18n.t("format.remaining.minutes", {
-			minutes: Math.round(seconds / 60),
-		});
-	}
+	// Round to whole minutes first so 60 minutes carries over to the hour.
+	const minutes = Math.round(seconds / 60);
+	if (minutes < 60) return i18n.t("format.remaining.minutes", { minutes });
 	return i18n.t("format.remaining.hours", {
-		hours: Math.floor(seconds / 3600),
-		minutes: Math.round((seconds % 3600) / 60),
+		hours: Math.floor(minutes / 60),
+		minutes: minutes % 60,
 	});
 }

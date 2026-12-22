@@ -242,7 +242,7 @@ function Samples({ training }: { training: TrainingView }) {
 							href={sampleUrl(training.id, step)}
 							target="_blank"
 							rel="noreferrer"
-							className="rounded-lg focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+							className="block rounded-lg transition-shadow hover:ring-2 hover:ring-line-strong focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
 						>
 							<img
 								src={sampleUrl(training.id, step)}
@@ -434,7 +434,9 @@ export function GalleryChooser({
 								aria-label={t("training.pickPicture")}
 								title={item.prompt ?? undefined}
 								className={`block aspect-square w-full overflow-hidden rounded-lg outline-none ring-offset-2 ring-offset-bg focus-visible:ring-3 focus-visible:ring-ring/50 ${
-									on ? "ring-2 ring-pink" : "opacity-80 hover:opacity-100"
+									on
+										? "ring-2 ring-pink hover:opacity-90"
+										: "opacity-80 hover:opacity-100"
 								}`}
 							>
 								<img

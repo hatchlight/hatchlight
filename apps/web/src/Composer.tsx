@@ -746,7 +746,7 @@ export function Composer(props: Props) {
 												: chosen.filter((id) => id !== model.id),
 										)
 									}
-									className="h-auto min-h-11 w-full justify-start gap-2.5 rounded-xl border-line bg-panel px-3 py-2 text-left font-normal hover:bg-panel-2 aria-pressed:border-orange aria-pressed:bg-panel"
+									className="h-auto min-h-11 w-full justify-start gap-2.5 rounded-xl border-line bg-panel px-3 py-2 text-left font-normal hover:bg-panel-2 aria-pressed:border-orange aria-pressed:bg-panel aria-pressed:hover:bg-panel-2"
 								>
 									<i
 										aria-hidden="true"

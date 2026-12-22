@@ -454,7 +454,7 @@ export function JobCard(props: {
 										id={`picture-${asset.id}`}
 										aria-current={props.chosenId === asset.id || undefined}
 										onClick={open}
-										className="block w-full rounded-2xl outline-none focus-visible:ring-3 focus-visible:ring-ring/60 aria-[current=true]:ring-2 aria-[current=true]:ring-ink"
+										className="block w-full rounded-2xl outline-none transition-shadow hover:ring-2 hover:ring-line-strong focus-visible:ring-3 focus-visible:ring-ring/60 aria-[current=true]:ring-2 aria-[current=true]:ring-ink"
 									>
 										<DevelopedImage
 											src={assetUrl(asset.id)}

@@ -947,7 +947,7 @@ function TwoStep({ enabled }: { enabled: boolean }) {
 			<p className="text-sm leading-relaxed">{t("account.twoStepAdd")}</p>
 			<a
 				href={start.data.uri}
-				className="rounded-sm font-mono text-xs break-all text-pink underline underline-offset-2 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+				className="rounded-sm font-mono text-xs break-all text-pink underline underline-offset-2 hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
 			>
 				{start.data.uri}
 			</a>

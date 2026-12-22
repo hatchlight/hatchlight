@@ -14,7 +14,8 @@ By taking part you agree to follow the [code of conduct](CODE_OF_CONDUCT.md).
 - **Fix or build something:** look for issues labeled
   `good first issue` or `help wanted`. For anything larger than a small fix,
   open an issue first so we can agree on the approach before you spend time
-  on it.
+  on it. New here? Read
+  [How to contribute / Start here](https://github.com/hatchlight/hatchlight/issues/163).
 - **Report a security problem:** privately, as [SECURITY.md](SECURITY.md)
   explains. Never in a public issue.
 
@@ -54,6 +55,8 @@ tab or badge.
 | `packages/providers` | One adapter per provider, and the catalog of local models and engines      |
 | `packages/server`    | HTTP API and the live event stream                                         |
 | `packages/cli`       | The `hatchlight` command                                                   |
+| `packages/mcp`       | The Model Context Protocol (MCP) server                                    |
+| `packages/tools`     | Assistant tools shared by the MCP server and the app                       |
 | `packages/i18n`      | Translation helpers shared by the app and the site                         |
 | `packages/motion`    | The visual effects the app and the site share                              |
 | `apps/web`           | The app's interface (React)                                                |
@@ -79,6 +82,13 @@ inside `packages/core` and commit the migration it writes.
   it; a feature comes with tests for what it promises.
 - **Accessible and calm:** controls are reachable by keyboard and labeled for
   screen readers, and every animation respects "reduce motion".
+- **What can be clicked looks it:** the hand over it (zoom or move where that
+  is what happens), and a visible answer when the pointer arrives. What is
+  disabled has neither, and nothing is shown only on hover: touch has none. The
+  hand comes from `apps/web/src/index.css`; use real buttons and links and it
+  needs no class. `bun run build && bun run check:layout` checks
+  this on the app's main screens; try the others (menus, accounts, training,
+  the picture editors and the site) by hand.
 
 ## Translate
 
@@ -152,15 +162,16 @@ system are built by the `Desktop` workflow.
 
 ### What runs on your pull request
 
-- **CI / check**: lint, typecheck, tests and the build, the same as
-  `bun test && bun run typecheck && bun run lint && bun run build`.
+- **CI / check**: lint, typecheck, tests, build and the layout check, the same
+  as `bun run lint && bun run typecheck && bun test && bun run build && bun run check:layout`.
 - **CI / desktop**: `cargo clippy` on the desktop shell in
   `apps/desktop/src-tauri`.
 - **CI / dependency-review**: fails if the change adds a dependency with a known
   high or critical vulnerability.
-- **CodeQL**: looks for security problems in the code.
 - **Workflows / zizmor**: only when `.github/` changes, checks the workflows for
   unsafe patterns.
+- **CodeQL** (GitHub's default setup): looks for security problems in the code,
+  on `main` and on pull requests from branches of this repository.
 
 If this is your first pull request here, a maintainer has to approve the checks
 before they run. Pull requests from forks never receive the project's secrets.

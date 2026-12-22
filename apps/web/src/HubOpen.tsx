@@ -55,7 +55,7 @@ function RepoLink({ repo }: { repo: string }) {
 			href={hubRepoUrl(repo)}
 			target="_blank"
 			rel="noopener noreferrer"
-			className="inline-flex items-center gap-1.5 text-ink underline underline-offset-4"
+			className="inline-flex items-center gap-1.5 text-ink underline underline-offset-4 hover:text-pink"
 		>
 			{t("hub.openOnHub")}
 			<ExternalLinkIcon aria-hidden="true" className="size-3.5" />

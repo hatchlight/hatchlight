@@ -30,6 +30,33 @@ export function useProgress(jobId: string): JobProgress | undefined {
 	);
 }
 
+let eventsConnected = true;
+
+function setEventsConnected(connected: boolean): void {
+	if (eventsConnected === connected) return;
+	eventsConnected = connected;
+	notify();
+}
+
+export function useEventsConnected(): boolean {
+	return useSyncExternalStore(
+		(watcher) => {
+			watchers.add(watcher);
+			return () => watchers.delete(watcher);
+		},
+		() => eventsConnected,
+	);
+}
+
+export function isEventsConnected(): boolean {
+	return eventsConnected;
+}
+
+export function watchEventsConnection(source: EventStream): void {
+	source.addEventListener("error", () => setEventsConnected(false));
+	source.addEventListener("ready", () => setEventsConnected(true));
+}
+
 type ModelProgress = Extract<LocalModelEvent, { type: "model.progress" }>;
 // Latest progress per model being installed, for the same reason.
 const modelProgress = new Map<string, ModelProgress>();
@@ -158,7 +185,7 @@ function openEvents(path: string): EventStream {
 const RECONNECT_MS = 3000;
 
 /** Server-sent events over fetch, opened again when they drop. */
-class FetchEvents implements EventStream {
+export class FetchEvents implements EventStream {
 	private listeners = new Map<
 		string,
 		Set<(message: { data: string }) => void>
@@ -182,19 +209,28 @@ class FetchEvents implements EventStream {
 		this.controller.abort();
 	}
 
+	private emit(type: string): void {
+		for (const listener of this.listeners.get(type) ?? []) {
+			listener({ data: "" });
+		}
+	}
+
 	private async run() {
 		const { signal } = this.controller;
 		while (!signal.aborted) {
+			let dropped = false;
 			try {
 				const response = await withVisitor(this.path, {
 					signal,
 					headers: { accept: "text/event-stream" },
 				});
 				if (response.ok && response.body) await this.read(response.body);
+				dropped = true;
 			} catch {
-				// Dropped or refused: tried again below, unless closed.
+				dropped = true;
 			}
 			if (signal.aborted) return;
+			if (dropped) this.emit("error");
 			await new Promise((resolve) => setTimeout(resolve, RECONNECT_MS));
 		}
 	}
@@ -249,6 +285,7 @@ export function useLiveJobs(): void {
 	const client = useQueryClient();
 	useEffect(() => {
 		const source = openEvents("/api/events");
+		watchEventsConnection(source);
 		let order: Promise<void> = Promise.resolve();
 		let connectedBefore = false;
 		source.addEventListener("ready", () => {

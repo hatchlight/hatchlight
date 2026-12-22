@@ -25,6 +25,7 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -58,10 +59,12 @@ import { onLinks } from "./desktop";
 import { TourProvider, useTour } from "./GuidedTour";
 import { useI18n } from "./i18n";
 import { KeysLostToast } from "./KeysLostToast";
-import { useLiveJobs } from "./live";
+import { useEventsConnected, useLiveJobs } from "./live";
 import { href, navigate, type Route, useRoute } from "./route";
+import { sessionHeaderTitle, sessionsListState } from "./sessions";
 import type { ChapterId } from "./tour";
 import { UpdateToast } from "./UpdateToast";
+import { ViewBoundary, ViewLoading } from "./ViewBoundary";
 
 const MAX_REFERENCES = 4;
 
@@ -96,7 +99,23 @@ function sidebarStartsOpen(): boolean {
 	}
 }
 
+function LiveDisconnectedNotice() {
+	const { t } = useI18n();
+	const connected = useEventsConnected();
+	if (connected) return null;
+	return (
+		<p
+			role="note"
+			aria-live="polite"
+			className="shrink-0 border-b border-line bg-panel px-4 py-1.5 text-center text-xs leading-relaxed text-soft"
+		>
+			{t("live.disconnected")}
+		</p>
+	);
+}
+
 export function App() {
+	const { t } = useI18n();
 	useLiveJobs();
 	const shown = useRoute();
 	// The desktop app was opened with a link, such as from Hugging Face.
@@ -150,52 +169,65 @@ export function App() {
 			className="relative h-full min-h-0"
 		>
 			<TourProvider>
+				<a
+					href="#main-content"
+					className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-bg focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-ink focus:shadow-md focus:ring-2 focus:ring-ring"
+				>
+					{t("nav.skipToContent")}
+				</a>
 				<UpdateToast />
 				{!demo && <KeysLostToast />}
 				<AppSidebar route={route} demo={demo} />
-				<SidebarInset className="min-h-0 overflow-hidden bg-bg">
+				<SidebarInset
+					id="main-content"
+					tabIndex={-1}
+					className="min-h-0 overflow-hidden bg-bg focus:outline-none"
+				>
 					{route.view === "chat" ? (
 						<SessionHeader route={route} demo={demo} />
 					) : (
 						<MobileBar />
 					)}
+					<LiveDisconnectedNotice />
 					<div
 						key={scene}
 						className="scene-in flex min-h-0 flex-1 flex-col max-md:pb-[4.25rem]"
 					>
-						<Suspense fallback={null}>
-							{route.view === "chat" && route.talk && (
-								<Assistant
-									key={route.sessionId ?? "new"}
-									sessionId={route.sessionId}
-									addReference={addReference}
-								/>
-							)}
-							{route.view === "chat" && !route.talk && (
-								<Chat
-									key={route.sessionId ?? "new"}
-									sessionId={route.sessionId}
-									references={references}
-									setReferences={setReferences}
-									addReference={addReference}
-								/>
-							)}
-							{route.view === "gallery" && (
-								<Gallery addReference={addReference} />
-							)}
-							{route.view === "models" && <Models focus={route.focus} />}
-							{route.view === "hub" && (
-								<>
-									<Models />
-									<HubOpen target={route.target} />
-								</>
-							)}
-							{route.view === "ranking" && <RankingView />}
-							{route.view === "library" && <LibraryView />}
-							{route.view === "settings" && (
-								<Settings section={route.section} />
-							)}
-						</Suspense>
+						<ViewBoundary>
+							<Suspense fallback={<ViewLoading />}>
+								{route.view === "chat" && route.talk && (
+									<Assistant
+										key={route.sessionId ?? "new"}
+										sessionId={route.sessionId}
+										addReference={addReference}
+									/>
+								)}
+								{route.view === "chat" && !route.talk && (
+									<Chat
+										key={route.sessionId ?? "new"}
+										sessionId={route.sessionId}
+										references={references}
+										setReferences={setReferences}
+										addReference={addReference}
+									/>
+								)}
+								{route.view === "gallery" && (
+									<Gallery addReference={addReference} />
+								)}
+								{route.view === "models" && <Models focus={route.focus} />}
+								{route.view === "hub" && (
+									<>
+										<Models />
+										<HubOpen target={route.target} />
+									</>
+								)}
+								{route.view === "ranking" && <RankingView />}
+								{route.view === "library" && <LibraryView />}
+								{route.view === "settings" && (
+									<Settings section={route.section} />
+								)}
+							</Suspense>
+						</ViewBoundary>
 					</div>
 					<BottomNav route={route} demo={demo} />
 				</SidebarInset>
@@ -206,10 +238,11 @@ export function App() {
 
 /** Sessions and the places of the app: a column on wide screens, a drawer on phones. */
 function AppSidebar({ route, demo }: { route: Route; demo: boolean }) {
-	const { t } = useI18n();
+	const { t, explain } = useI18n();
 	const client = useQueryClient();
 	const { isMobile, setOpenMobile } = useSidebar();
 	const sessions = useQuery({ queryKey: ["sessions"], queryFn: api.sessions });
+	const listState = sessionsListState(sessions);
 	const [deleting, setDeleting] = useState<{ id: string; title: string }>();
 	const active = route.view === "chat" ? route.sessionId : undefined;
 	// On a phone the drawer closes once a place is chosen.
@@ -275,7 +308,7 @@ function AppSidebar({ route, demo }: { route: Route; demo: boolean }) {
 					<a
 						href={href.newChat}
 						onClick={close}
-						className="flex items-center rounded-lg px-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+						className="flex items-center rounded-lg px-1 transition-opacity hover:opacity-80 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
 					>
 						<Logo className="group-data-[collapsible=icon]:hidden" />
 						<Mark
@@ -318,60 +351,81 @@ function AppSidebar({ route, demo }: { route: Route; demo: boolean }) {
 						</SidebarGroupLabel>
 						<SidebarGroupContent>
 							<SidebarMenu>
-								{sessions.data?.map((session) => (
-									<SidebarMenuItem key={session.id}>
-										<SidebarMenuButton
-											isActive={session.id === active}
-											onClick={close}
-											render={
-												<a
-													href={
-														route.view === "chat" && route.talk
-															? href.talk(session.id)
-															: href.session(session.id)
-													}
-													title={session.title}
-													aria-current={
-														session.id === active ? "page" : undefined
-													}
-												/>
-											}
-											className="h-10 rounded-lg data-active:shadow-[inset_0_0_0_1px_#2c2c32]"
+								{listState === "loading" && (
+									<li className="px-2 py-2 text-sm text-dim group-data-[collapsible=icon]:hidden">
+										{t("nav.sessionsLoading")}
+									</li>
+								)}
+								{listState === "error" && (
+									<li className="flex flex-col items-start gap-2 px-2 py-2 group-data-[collapsible=icon]:hidden">
+										<p className="text-sm text-danger" role="alert">
+											{explain(sessions.error)}
+										</p>
+										<Button
+											variant="outline"
+											size="sm"
+											onClick={() => void sessions.refetch()}
+											disabled={sessions.isFetching}
 										>
-											<span className="truncate">{session.title}</span>
-										</SidebarMenuButton>
-										<DropdownMenu>
-											<DropdownMenuTrigger
+											{t("nav.sessionsRetry")}
+										</Button>
+									</li>
+								)}
+								{listState === "list" &&
+									sessions.data?.map((session) => (
+										<SidebarMenuItem key={session.id}>
+											<SidebarMenuButton
+												isActive={session.id === active}
+												onClick={close}
 												render={
-													<SidebarMenuAction
-														showOnHover
-														className="top-2"
-														aria-label={t("nav.sessionActions", {
-															title: session.title,
-														})}
+													<a
+														href={
+															route.view === "chat" && route.talk
+																? href.talk(session.id)
+																: href.session(session.id)
+														}
+														title={session.title}
+														aria-current={
+															session.id === active ? "page" : undefined
+														}
 													/>
 												}
+												className="h-10 rounded-lg data-active:shadow-[inset_0_0_0_1px_#2c2c32]"
 											>
-												<MoreHorizontal />
-											</DropdownMenuTrigger>
-											<DropdownMenuContent side="right" align="start">
-												<DropdownMenuItem
-													variant="destructive"
-													onClick={() =>
-														setDeleting({
-															id: session.id,
-															title: session.title,
-														})
+												<span className="truncate">{session.title}</span>
+											</SidebarMenuButton>
+											<DropdownMenu>
+												<DropdownMenuTrigger
+													render={
+														<SidebarMenuAction
+															showOnHover
+															className="top-2"
+															aria-label={t("nav.sessionActions", {
+																title: session.title,
+															})}
+														/>
 													}
 												>
-													<Trash2 />
-													{t("nav.delete")}
-												</DropdownMenuItem>
-											</DropdownMenuContent>
-										</DropdownMenu>
-									</SidebarMenuItem>
-								))}
-								{sessions.data?.length === 0 && (
+													<MoreHorizontal />
+												</DropdownMenuTrigger>
+												<DropdownMenuContent side="right" align="start">
+													<DropdownMenuItem
+														variant="destructive"
+														onClick={() =>
+															setDeleting({
+																id: session.id,
+																title: session.title,
+															})
+														}
+													>
+														<Trash2 />
+														{t("nav.delete")}
+													</DropdownMenuItem>
+												</DropdownMenuContent>
+											</DropdownMenu>
+										</SidebarMenuItem>
+									))}
+								{listState === "empty" && (
 									<li className="px-2 py-2 text-sm text-dim group-data-[collapsible=icon]:hidden">
 										{t("nav.noSessions")}
 									</li>
@@ -500,7 +554,7 @@ function SessionHeader({
 }) {
 	const { t } = useI18n();
 	const sessions = useQuery({ queryKey: ["sessions"], queryFn: api.sessions });
-	const title = sessions.data?.find((s) => s.id === route.sessionId)?.title;
+	const title = sessionHeaderTitle(route.sessionId, sessions.data, t);
 	const go = (talk: boolean) =>
 		navigate(
 			route.sessionId
@@ -516,7 +570,7 @@ function SessionHeader({
 		<header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-3 border-b border-[#1a1a1e] px-4 py-3 md:h-14 md:flex-nowrap md:px-4 md:py-0">
 			<SidebarTrigger className="size-11 rounded-xl border border-line bg-panel md:size-9 md:border-0 md:bg-transparent" />
 			<h1 className="min-w-0 flex-1 truncate text-[15px] font-medium">
-				{title ?? t("nav.newSession")}
+				{title}
 			</h1>
 			{!demo && (
 				<Tabs
@@ -594,7 +648,7 @@ function BottomNav({ route, demo }: { route: Route; demo: boolean }) {
 					data-tour={tourName(item.to)}
 					aria-current={item.current ? "page" : undefined}
 					className={cn(
-						"flex flex-col items-center justify-center gap-1 text-[11px]",
+						"flex flex-col items-center justify-center gap-1 text-[11px] transition-colors hover:text-ink",
 						item.current ? "text-ink" : "text-dim",
 					)}
 				>
