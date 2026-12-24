@@ -10,7 +10,7 @@
 		"typecheck": "tsc -p ."
 	},
 	"dependencies": {
-		"@fontsource/bricolage-grotesque": "5.3.1",
+		"@fontsource/bricolage-grotesque": "5.3.2",
 		"@fontsource/ibm-plex-mono": "5.3.2",
 		"@fontsource/inter-tight": "5.3.1",
 		"@hatchlight/motion": "workspace:*",
@@ -19,6 +19,6 @@
 		"gsap": "3.15.1"
 	},
 	"devDependencies": {
-		"vite": "8.4.2"
+		"vite": "8.4.4"
 	}
 }
