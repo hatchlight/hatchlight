@@ -1191,5 +1191,9 @@ test("sizes are written in the units disks use, bytes below a kilobyte", () => {
 	expect(formatBytes(32)).toBe("32 B");
 	expect(formatBytes(1_500)).toBe("2 kB");
 	expect(formatBytes(176_128)).toBe("176 kB");
+	expect(formatBytes(999_499)).toBe("999 kB");
+	expect(formatBytes(999_500)).toBe("1 MB");
+	expect(formatBytes(999_499_999)).toBe("999 MB");
+	expect(formatBytes(999_500_000)).toBe("1.00 GB");
 	expect(formatBytes(6_938_081_905)).toBe("6.94 GB");
 });

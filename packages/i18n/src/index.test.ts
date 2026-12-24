@@ -49,6 +49,10 @@ describe("translating", () => {
 		expect(english.bytes(12_260_000_000)).toBe("12.3 GB");
 		expect(english.bytes(975_817_543)).toBe("976 MB");
 		expect(english.bytes(4_200)).toBe("4 kB");
+		expect(english.bytes(999_499)).toBe("999 kB");
+		expect(english.bytes(999_500)).toBe("1 MB");
+		expect(english.bytes(999_499_999)).toBe("999 MB");
+		expect(english.bytes(999_500_000)).toBe("1 GB");
 		const portuguese = createTranslator("pt-BR", en);
 		expect(portuguese.bytes(6_938_081_905)).toBe("6,94 GB");
 		// Intl separates the symbol with a no-break space.

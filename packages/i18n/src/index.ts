@@ -87,9 +87,9 @@ export function createTranslator<C extends Catalog>(
 		number: (value, options) => numberFormat(options).format(value),
 		bytes: (value) => {
 			const [unit, divisor] =
-				value < 1e6
+				value < 999_500
 					? (["kilobyte", 1e3] as const)
-					: value < 1e9
+					: value < 999_500_000
 						? (["megabyte", 1e6] as const)
 						: (["gigabyte", 1e9] as const);
 			const amount = value / divisor;

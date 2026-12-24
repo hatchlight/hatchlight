@@ -191,8 +191,15 @@ export function bytes(value: number): string {
 		size /= 1000;
 		unit++;
 	}
-	const digits = unit === 0 || size >= 100 ? 0 : 1;
-	return `${size.toFixed(digits)} ${units[unit]}`;
+	let digits = unit === 0 || size >= 100 ? 0 : 1;
+	let rounded = size.toFixed(digits);
+	while (Number(rounded) >= 1000 && unit < units.length - 1) {
+		size /= 1000;
+		unit++;
+		digits = unit === 0 || size >= 100 ? 0 : 1;
+		rounded = size.toFixed(digits);
+	}
+	return `${rounded} ${units[unit]}`;
 }
 
 /** A duration for people, such as "3m 05s". */
