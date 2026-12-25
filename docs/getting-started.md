@@ -138,7 +138,7 @@ Hatchlight use your account.
 | Replicate  | [replicate.com/account/api-tokens](https://replicate.com/account/api-tokens) |
 | OpenRouter | [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys)           |
 | ImagineArt | [platform.imagine.art/keys](https://platform.imagine.art/keys)               |
-| MartLLM    | [martllm.com/dashboard/keys](https://martllm.com/signup?ref=agent:hatchlight&next=/dashboard/keys) |
+| MartLLM    | [martllm.com/dashboard/keys](https://martllm.com/dashboard/keys)             |
 
 fal and Replicate each give access to many picture and video models with one
 key. OpenAI, Google and OpenRouter keys also run the assistant (see

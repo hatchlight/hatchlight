@@ -71,7 +71,7 @@ running out of memory.
 **Models in the cloud, on your keys.** [fal](https://fal.ai),
 [Replicate](https://replicate.com), [OpenRouter](https://openrouter.ai), OpenAI,
 Google Gemini, [ImagineArt](https://imagine.art) and
-[MartLLM](https://martllm.com/?ref=agent:hatchlight): FLUX, GPT Image, Nano
+[MartLLM](https://martllm.com): FLUX, GPT Image, Nano
 Banana, Veo, Kling, Hailuo, Wan, Seedream, Runway, ImagineArt 2.0 and more.
 Each result shows what it cost.
 

@@ -1,0 +1,15 @@
+/private/tmp/hl/biome.json:2:13 deserialize
+apps/site/scripts/render.test.ts:265:56 lint/suspicious/noTemplateCurlyInString
+apps/site/src/styles.css:1027:1 lint/style/noDescendingSpecificity
+apps/site/src/styles.css:1028:1 lint/style/noDescendingSpecificity
+apps/site/src/styles.css:1033:1 lint/style/noDescendingSpecificity
+apps/site/src/styles.css:181:1 lint/style/noDescendingSpecificity
+apps/site/src/styles.css:187:1 lint/style/noDescendingSpecificity
+apps/site/src/styles.css:661:1 lint/style/noDescendingSpecificity
+apps/site/src/styles.css:721:1 lint/style/noDescendingSpecificity
+apps/site/src/styles.css:781:1 lint/style/noDescendingSpecificity
+apps/site/src/styles.css:795:1 lint/style/noDescendingSpecificity
+apps/site/src/styles.css:934:1 lint/style/noDescendingSpecificity
+apps/site/src/styles.css:942:1 lint/style/noDescendingSpecificity
+biome.json:2:13 deserialize
+packages/server/src/agents.test.ts:85:35 lint/complexity/useLiteralKeys
