@@ -225,7 +225,7 @@ hatchlight completions fish > ~/.config/fish/completions/hatchlight.fish
 
 Keys can also come from the environment: `FAL_KEY`, `OPENAI_API_KEY`,
 `GEMINI_API_KEY`, `REPLICATE_API_TOKEN`, `OPENROUTER_API_KEY`,
-`IMAGINE_API_KEY`. Export them,
+`IMAGINE_API_KEY`, `MARTLLM_API_KEY`. Export them,
 or save them in the app: the desktop app and the Docker image do not read a
 `.env` in the folder they start from.
 

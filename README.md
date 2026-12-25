@@ -70,7 +70,8 @@ running out of memory.
 
 **Models in the cloud, on your keys.** [fal](https://fal.ai),
 [Replicate](https://replicate.com), [OpenRouter](https://openrouter.ai), OpenAI,
-Google Gemini and [ImagineArt](https://imagine.art): FLUX, GPT Image, Nano
+Google Gemini, [ImagineArt](https://imagine.art) and
+[MartLLM](https://martllm.com/?ref=agent:hatchlight): FLUX, GPT Image, Nano
 Banana, Veo, Kling, Hailuo, Wan, Seedream, Runway, ImagineArt 2.0 and more.
 Each result shows what it cost.
 
@@ -180,7 +181,7 @@ bun run start
 This opens `http://localhost:4096`. `bun run start --help` lists the options.
 Keys can also come from the environment: `FAL_KEY`, `OPENAI_API_KEY`,
 `GEMINI_API_KEY`, `REPLICATE_API_TOKEN`, `OPENROUTER_API_KEY`,
-`IMAGINE_API_KEY`. Export them,
+`IMAGINE_API_KEY`, `MARTLLM_API_KEY`. Export them,
 or save them in the app: the desktop app does not read a `.env` file.
 
 **As a server** for the people of your home or a small team, on a home

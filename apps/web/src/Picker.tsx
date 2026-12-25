@@ -58,6 +58,8 @@ export const KEY_PAGES: Record<string, string> = {
 	replicate: "https://replicate.com/account/api-tokens",
 	openrouter: "https://openrouter.ai/settings/keys",
 	imagineart: "https://platform.imagine.art/keys",
+	martllm:
+		"https://martllm.com/signup?ref=agent:hatchlight&next=/dashboard/keys",
 };
 
 /** A model a person can choose: one on this computer, or one in the cloud. */
