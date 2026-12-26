@@ -303,7 +303,7 @@ Everything is set through the environment. The image sets the first group.
 
 Cloud keys can also come from the environment: `FAL_KEY`, `OPENAI_API_KEY`,
 `GEMINI_API_KEY`, `REPLICATE_API_TOKEN`, `OPENROUTER_API_KEY`,
-`IMAGINE_API_KEY`. They are the
+`IMAGINE_API_KEY`, `MARTLLM_API_KEY`. They are the
 server's: only people allowed to use paid models spend on them. Pass them to
 the container (`-e`, or Compose's `environment:` or `env_file:`) or save them
 in the app: Hatchlight does not read a `.env` inside the container. The `.env`
