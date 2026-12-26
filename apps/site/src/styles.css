@@ -1104,3 +1104,224 @@ h2 {
 	font-family: var(--mono);
 	font-size: 14px;
 }
+
+/* ---------- cost calculator ---------- */
+.calculator h1 {
+	max-width: 18ch;
+}
+
+.calculator .section h2 {
+	max-width: 22ch;
+}
+
+.calc-presets {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+	gap: 12px;
+	margin: 28px 0 0;
+	padding: 0;
+	border: 0;
+	min-width: 0;
+}
+
+.calc-preset {
+	display: grid;
+	gap: 6px;
+	padding: 16px 18px;
+	border: 1px solid var(--line-strong);
+	border-radius: 16px;
+	background: var(--panel);
+	color: var(--fg);
+	text-align: left;
+	cursor: pointer;
+	transition:
+		border-color 0.2s,
+		background 0.2s;
+}
+
+.calc-preset:hover {
+	border-color: var(--pink);
+	background: var(--panel-2);
+}
+
+.calc-preset[aria-pressed="true"] {
+	border-color: var(--pink);
+	box-shadow: 0 0 0 1px var(--pink);
+}
+
+.calc-preset b {
+	font: 700 18px var(--display);
+}
+
+.calc-preset > span {
+	color: var(--dim);
+	font: 400 13px var(--mono);
+}
+
+.calc-fields,
+.calc-toggles {
+	display: grid;
+	gap: 22px;
+	margin-top: 28px;
+}
+
+.calc-toggles {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+	align-items: start;
+}
+
+.calc-field,
+.calc-toggles fieldset {
+	display: grid;
+	gap: 10px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	min-width: 0;
+}
+
+.calc-field > span:first-child,
+.calc-toggles legend {
+	font: 500 12px var(--mono);
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--dim);
+}
+
+.calc-pair {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 7.5rem;
+	gap: 12px;
+	align-items: center;
+}
+
+.calc-pair input[type="range"] {
+	width: 100%;
+	accent-color: var(--pink);
+	cursor: pointer;
+}
+
+.calc-pair input[type="number"],
+.calc-field select {
+	width: 100%;
+	min-height: 44px;
+	padding: 10px 12px;
+	border: 1px solid var(--line-strong);
+	border-radius: 12px;
+	background: var(--panel);
+	color: var(--fg);
+	font: 500 15px var(--mono);
+}
+
+.calc-field select {
+	cursor: pointer;
+}
+
+.calc-field select:hover,
+.calc-pair input[type="number"]:hover {
+	border-color: var(--dim);
+}
+
+.calc-pills {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.calc-pills label {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+	padding: 8px 14px;
+	border: 1px solid var(--line-strong);
+	border-radius: 999px;
+	cursor: pointer;
+}
+
+.calc-pills label:hover {
+	border-color: var(--dim);
+}
+
+.calc-pills input {
+	accent-color: var(--pink);
+	cursor: pointer;
+}
+
+.calc-bars {
+	display: grid;
+	gap: 10px;
+	margin-top: 28px;
+}
+
+.calc-bar {
+	display: grid;
+	grid-template-columns: minmax(7rem, 10rem) minmax(0, 1fr) auto;
+	gap: 12px;
+	align-items: center;
+	font: 500 13px var(--mono);
+}
+
+.calc-bar > span {
+	color: var(--dim);
+}
+
+.calc-bar i {
+	display: block;
+	height: 10px;
+	border-radius: 999px;
+	background: var(--blue);
+	transform-origin: left;
+}
+
+.calc-bar-us i {
+	background: var(--good);
+}
+
+.calc-bar b {
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+}
+
+.calculator .table table {
+	min-width: 720px;
+}
+
+.calculator .table tbody th {
+	width: auto;
+	color: var(--fg);
+}
+
+.calculator .table td {
+	width: auto;
+	font-variant-numeric: tabular-nums;
+}
+
+.calculator .table .calc-us th,
+.calculator .table .calc-us td {
+	background: rgb(52 211 153 / 0.08);
+}
+
+.calculator .sources h2 {
+	margin-bottom: 8px;
+}
+
+.calculator .sources .kicker + .note,
+.calculator .sources ul + .kicker {
+	margin-top: 36px;
+}
+
+@media (max-width: 640px) {
+	.calc-pair {
+		grid-template-columns: 1fr;
+	}
+	.calc-bar {
+		grid-template-columns: 1fr auto;
+	}
+	.calc-bar i {
+		grid-column: 1 / -1;
+	}
+	.calculator .table table {
+		min-width: 0;
+	}
+}

@@ -45,6 +45,7 @@
 			"includes": [
 				"apps/site/src/page.html",
 				"apps/site/src/compare.html",
+				"apps/site/src/calculator.html",
 				"apps/site/src/hf.html"
 			],
 			"linter": {

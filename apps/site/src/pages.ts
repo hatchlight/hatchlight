@@ -20,6 +20,7 @@ export interface SitePage {
  */
 export const PAGES: SitePage[] = [
 	{ path: "", template: "page.html", keys: "meta" },
+	{ path: "calculator/", template: "calculator.html", keys: "calc" },
 	{ path: "compare/comfyui/", template: "compare.html", keys: "vs.comfyui" },
 	{ path: "compare/fooocus/", template: "compare.html", keys: "vs.fooocus" },
 	{ path: "hf/", template: "hf.html", keys: "hf", unlisted: true },

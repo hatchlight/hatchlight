@@ -9,10 +9,18 @@ import { loadCatalog, renderPage, robots, sitemap } from "./render";
 const ROOT = join(import.meta.dir, "..");
 const template = await readFile(join(ROOT, "src", "page.html"), "utf8");
 const comparison = await readFile(join(ROOT, "src", "compare.html"), "utf8");
+const calculator = await readFile(join(ROOT, "src", "calculator.html"), "utf8");
 const opener = await readFile(join(ROOT, "src", "hf.html"), "utf8");
 const COMPARISONS = PAGES.filter((page) => page.template === "compare.html");
+const CALC = PAGES.find(
+	(page) => page.template === "calculator.html",
+) as SitePage;
 const HF = PAGES.find((page) => page.template === "hf.html") as SitePage;
 const script = await readFile(join(ROOT, "src", "main.ts"), "utf8");
+const calculatorScript = await readFile(
+	join(ROOT, "src", "calculator.ts"),
+	"utf8",
+);
 const en = await loadCatalog("en");
 
 test("every language renders a complete page in that language", async () => {
@@ -85,7 +93,14 @@ test("every English message is used by the page or its script", () => {
 		...[...opener.matchAll(/\{\{([\w.]+)/g)].map((m) =>
 			m[1]?.replace(/^page\./, `${HF.keys}.`),
 		),
+		...[...calculator.matchAll(/\{\{([\w.]+)/g)].map((m) =>
+			m[1]?.replace(/^page\./, `${CALC.keys}.`),
+		),
 		...[...script.matchAll(/t\("([\w.]+)"/g)].map((m) => m[1]),
+		...[...calculatorScript.matchAll(/t\("([\w.]+)"/g)].map((m) => m[1]),
+		...[...calculatorScript.matchAll(/"calc\.[\w.]+"/g)].map((m) =>
+			m[0]?.slice(1, -1),
+		),
 	]);
 	// Captions are looked up by picture name.
 	const reel = [...script.matchAll(/^\t"(\w+)",$/gm)].map(
@@ -210,6 +225,8 @@ test("the main page's footer links to the comparisons in its language", async ()
 	expect(english).toContain(
 		'href="./compare/comfyui/">Hatchlight vs ComfyUI</a>',
 	);
+	expect(english).toContain('href="./calculator/">Cost calculator</a>');
+	expect(portuguese).toContain('href="../pt-BR/calculator/"');
 });
 
 test("the sitemap lists every comparison in every language", () => {
@@ -222,6 +239,69 @@ test("the sitemap lists every comparison in every language", () => {
 	expect(xml.match(/<url>/g)).toHaveLength(
 		PAGES.filter((page) => !page.unlisted).length * LANGUAGES.length,
 	);
+});
+
+test("the calculator page renders in every language, at its own address", async () => {
+	expect(CALC.path).toBe("calculator/");
+	for (const language of LANGUAGES) {
+		const catalog =
+			language.code === "en" ? {} : await loadCatalog(language.code);
+		const html = renderPage(calculator, language, en, catalog, CALC);
+		expect(html).not.toContain("{{");
+		expect(html).toContain(`<html lang="${language.code}"`);
+		expect(html).toContain(
+			`<link rel="canonical" href="https://hatchlight.app/${language.path}${CALC.path}" />`,
+		);
+		for (const other of LANGUAGES)
+			expect(html).toContain(
+				`<link rel="alternate" hreflang="${other.code}" href="https://hatchlight.app/${other.path}${CALC.path}" />`,
+			);
+		expect(html).toContain(
+			`<link rel="alternate" hreflang="x-default" href="https://hatchlight.app/${CALC.path}" />`,
+		);
+		const title = (catalog[`${CALC.keys}.title`] ??
+			en[`${CALC.keys}.title`]) as string;
+		expect(html).toContain(`<title>${title}</title>`);
+		const up = "../".repeat(
+			`${language.path}${CALC.path}`.split("/").filter(Boolean).length,
+		);
+		expect(html).toContain(`href="${up}src/styles.css"`);
+		expect(html).toContain(`src="${up}src/calculator.ts"`);
+		expect(html).toContain(`<a class="logo" href="${up}${language.path}"`);
+		expect(html).toContain(`href="${up}pt-BR/${CALC.path}" hreflang="pt-BR"`);
+		expect(html).toContain('data-preset="light"');
+		expect(html).toContain('data-preset="medium"');
+		expect(html).toContain('data-preset="heavy"');
+		expect(html).toContain('value="falBudget"');
+		expect(html).toContain('value="local"');
+		const json = html.match(
+			/<script type="application\/ld\+json">(.*?)<\/script>/,
+		)?.[1];
+		const data = JSON.parse(json ?? "null");
+		expect(data["@type"]).toBe("WebPage");
+		expect(data.url).toBe(
+			`https://hatchlight.app/${language.path}${CALC.path}`,
+		);
+	}
+	const portuguese = renderPage(
+		calculator,
+		LANGUAGES[1] as never,
+		en,
+		await loadCatalog("pt-BR"),
+		CALC,
+	);
+	expect(portuguese).toContain("Quanto custaria este mês de imagens e vídeos?");
+	expect(sitemap("https://hatchlight.app/")).toContain(
+		"<loc>https://hatchlight.app/calculator/</loc>",
+	);
+});
+
+test("the calculator script writes costs as text", async () => {
+	expect(calculatorScript).not.toMatch(
+		/innerHTML|outerHTML|insertAdjacentHTML|document\.write/,
+	);
+	expect(calculatorScript).toContain('style: "currency"');
+	expect(calculatorScript).toContain("translator.date(");
 });
 
 test("the page Hugging Face links to renders in every language, unlisted", async () => {
