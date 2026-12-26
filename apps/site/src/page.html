@@ -30,6 +30,7 @@
 				<a href="#local">{{nav.local}}</a>
 				<a href="#gallery">{{nav.gallery}}</a>
 				<a href="#server">{{nav.server}}</a>
+				<a href="{{home}}calculator/">{{nav.calculator}}</a>
 				<a href="#get" data-link="repository">GitHub</a>
 			</nav>
 			<a class="btn btn-ghost" href="#get" data-download>{{nav.download}}</a>
@@ -137,7 +138,7 @@
 			<section class="section gutter services">
 				<p class="kicker">{{services.kicker}}</p>
 				<h2>{{services.title}}</h2>
-				<p class="note">{{services.note}}</p>
+				<p class="note">{{services.note}} <a href="{{home}}calculator/">{{services.calculator}}</a></p>
 				<ul class="providers">
 					<li>fal</li><li>OpenAI</li><li>Google Gemini</li><li>Replicate</li><li>OpenRouter</li>
 				</ul>
@@ -180,7 +181,7 @@
 			<span class="logo"><img class="wordmark" src="{{root}}logo-horizontal-dark.svg" alt="Hatchlight" /></span>
 			<span>{{footer.license}}</span>
 			<span class="languages"><a href="https://github.com/hatchlight/hatchlight/blob/main/CODE_SIGNING_POLICY.md">{{footer.signing}}</a></span>
-			<nav class="languages" aria-label="{{footer.compare}}"><a href="{{home}}compare/comfyui/">{{footer.vsComfyui}}</a><a href="{{home}}compare/fooocus/">{{footer.vsFooocus}}</a></nav>
+			<nav class="languages" aria-label="{{footer.compare}}"><a href="{{home}}compare/comfyui/">{{footer.vsComfyui}}</a><a href="{{home}}compare/fooocus/">{{footer.vsFooocus}}</a><a href="{{home}}calculator/">{{footer.calculator}}</a></nav>
 			<nav class="languages" aria-label="{{footer.languages}}">{{languageLinks}}</nav>
 		</footer>
 	</body>
