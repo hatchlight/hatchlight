@@ -401,31 +401,45 @@ describe("training", () => {
 });
 
 describe("installing", () => {
-	test("a download that does not match its hash fails the install, saying so", async () => {
-		const dir = await temp();
-		const trainer = new Trainer({
-			dir,
-			platform: "linux",
-			gpu: new GpuLock({ root: await temp(), capacity: async () => null }),
-			loras: new LoraShelf({ root: () => dir }),
-			baseModel: async () => ({ file: "x", scratch: "y" }),
-			fetch: async () => new Response("not uv"),
-		});
-		expect((await trainer.status()).state).toBe("missing");
-		await trainer.install();
-		expect((await trainer.status()).state).toBe("installing");
-		for (;;) {
-			const status = await trainer.status();
-			if (status.state !== "installing") {
-				expect(status).toMatchObject({
-					state: "missing",
-					error: { code: "hashMismatch" },
-				});
-				break;
+	test.if(process.arch !== "x64")(
+		"an unsupported processor is refused before installation starts",
+		async () => {
+			const { trainer } = await setup({ ready: false });
+			await expect(trainer.install()).rejects.toMatchObject({
+				code: "trainerNoCuda",
+			});
+			expect((await trainer.status()).state).toBe("missing");
+		},
+	);
+
+	test.if(process.arch === "x64")(
+		"a download that does not match its hash fails the install, saying so",
+		async () => {
+			const dir = await temp();
+			const trainer = new Trainer({
+				dir,
+				platform: "linux",
+				gpu: new GpuLock({ root: await temp(), capacity: async () => null }),
+				loras: new LoraShelf({ root: () => dir }),
+				baseModel: async () => ({ file: "x", scratch: "y" }),
+				fetch: async () => new Response("not uv"),
+			});
+			expect((await trainer.status()).state).toBe("missing");
+			await trainer.install();
+			expect((await trainer.status()).state).toBe("installing");
+			for (;;) {
+				const status = await trainer.status();
+				if (status.state !== "installing") {
+					expect(status).toMatchObject({
+						state: "missing",
+						error: { code: "hashMismatch" },
+					});
+					break;
+				}
+				await Bun.sleep(5);
 			}
-			await Bun.sleep(5);
-		}
-	});
+		},
+	);
 });
 
 /** A LoRA file as the scripts write it. */
