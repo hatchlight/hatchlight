@@ -20,6 +20,7 @@ import es from "./locales/es.json";
 import fr from "./locales/fr.json";
 import ja from "./locales/ja.json";
 import ptBR from "./locales/pt-BR.json";
+import zhCN from "./locales/zh-CN.json";
 
 export type MessageKey = Extract<keyof typeof en, string>;
 
@@ -33,6 +34,7 @@ const translations: Record<string, Partial<Record<MessageKey, Message>>> = {
 	de,
 	fr,
 	ja,
+	"zh-CN": zhCN,
 };
 
 export const languages: Language[] = [
@@ -42,6 +44,7 @@ export const languages: Language[] = [
 	{ code: "de", name: "Deutsch" },
 	{ code: "fr", name: "Français" },
 	{ code: "ja", name: "日本語" },
+	{ code: "zh-CN", name: "简体中文" },
 ];
 
 const STORAGE_KEY = "hatchlight.language";
