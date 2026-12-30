@@ -11,6 +11,7 @@ import es from "./locales/es.json";
 import fr from "./locales/fr.json";
 import ja from "./locales/ja.json";
 import ptBR from "./locales/pt-BR.json";
+import zhCN from "./locales/zh-CN.json";
 
 /**
  * What the desktop app shows while its server starts. The app navigates away
@@ -24,10 +25,11 @@ const catalogs: Record<string, Partial<Record<keyof typeof en, Message>>> = {
 	de,
 	fr,
 	ja,
+	"zh-CN": zhCN,
 };
 const language = matchLanguage(
 	navigator.languages ?? [],
-	["en", "pt-BR", "es", "de", "fr", "ja"],
+	["en", "pt-BR", "es", "de", "fr", "ja", "zh-CN"],
 	"en",
 );
 const { t } = createTranslator(language, en, catalogs[language]);

@@ -9,6 +9,7 @@ import es from "./locales/es.json";
 import fr from "./locales/fr.json";
 import ja from "./locales/ja.json";
 import ptBR from "./locales/pt-BR.json";
+import zhCN from "./locales/zh-CN.json";
 
 const sourceDir = import.meta.dir;
 
@@ -45,6 +46,10 @@ describe("catalogs", () => {
 
 	test("the Japanese catalog matches the English one", () => {
 		expect(checkCatalog(en, ja)).toEqual([]);
+	});
+
+	test("the Simplified Chinese catalog matches the English one", () => {
+		expect(checkCatalog(en, zhCN)).toEqual([]);
 	});
 
 	test("every key the app uses exists in English", () => {
