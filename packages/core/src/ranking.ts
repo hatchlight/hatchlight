@@ -1,3 +1,4 @@
+import { hasQuotedText } from "./improve";
 import type {
 	Media,
 	ModelRank,
@@ -135,7 +136,7 @@ export function promptKinds(prompt: string, references = 0): PromptKind[] {
 	const kinds = KIND_PATTERNS.filter(([, pattern]) => pattern.test(words)).map(
 		([kind]) => kind,
 	);
-	if (!kinds.includes("text") && /["“”«»][^"“”«»]+["“”«»]/.test(prompt)) {
+	if (!kinds.includes("text") && hasQuotedText(prompt)) {
 		kinds.push("text");
 	}
 	if (references > 0) kinds.push("editing");

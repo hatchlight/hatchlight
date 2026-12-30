@@ -142,6 +142,8 @@ describe("improving a prompt", () => {
 			"a shop sign that says ‘OPEN’",
 			"「営業中」と書かれた看板",
 			"『ようこそ』の看板",
+			"ein Schild mit »Offen«",
+			"en skylt med ”Öppet”",
 		];
 		for (const idea of shown) {
 			let told = "";

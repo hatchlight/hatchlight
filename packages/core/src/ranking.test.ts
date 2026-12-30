@@ -33,6 +33,23 @@ describe("kinds of prompt", () => {
 		expect(promptKinds('a mug with "hello"')).toEqual(["text"]);
 	});
 
+	test("the quotes of every language mean text, apostrophes do not", () => {
+		for (const prompt of [
+			"eine Tasse mit „Hallo“",
+			"eine Tasse mit »Hallo«",
+			"une tasse avec « Bonjour »",
+			"en mugg med ”Hej”",
+			"「こんにちは」と書かれたマグカップ",
+			"『こんにちは』と書かれたマグカップ",
+			"a mug with 'hello'",
+			"a mug with ‘hello’",
+		]) {
+			expect([prompt, promptKinds(prompt)]).toEqual([prompt, ["text"]]);
+		}
+		expect(promptKinds("it's the dogs' favourite park")).toEqual([]);
+		expect(promptKinds('a 12" vinyl record')).toEqual([]);
+	});
+
 	test("match whole words only, plural or not", () => {
 		expect(promptKinds("a design on the surface of a texture")).toEqual([]);
 		expect(promptKinds("two mountains and lakes")).toEqual(["landscape"]);

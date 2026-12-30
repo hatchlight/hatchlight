@@ -70,7 +70,7 @@ export function promptStyle(
  * words, so an apostrophe (it's, the dogs' toys) is not either.
  */
 const QUOTED =
-	/["“«„][^"“”«»„]+["”»“]|‘[^‘’]+’|「[^「」]+」|『[^『』]+』|(?<![\p{L}\p{N}])'[^'\n]+'(?![\p{L}\p{N}])/u;
+	/["“«„][^"“”«»„]+["”»“]|»[^«»]+«|”[^“”]+”|‘[^‘’]+’|「[^「」]+」|『[^『』]+』|(?<![\p{L}\p{N}])'[^'\n]+'(?![\p{L}\p{N}])/u;
 
 /** Whether `text` has words in quotes, meant to be shown in the picture. */
 export const hasQuotedText = (text: string) => QUOTED.test(text);
