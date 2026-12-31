@@ -21,11 +21,11 @@
 		"check:layout": "bun scripts/check-layout.ts"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^2.6.9",
+		"@biomejs/biome": "^2.6.12",
 		"@types/bun": "latest",
 		"fast-check": "4.11.0",
-		"playwright-core": "1.65.2",
-		"typescript": "^7.0.2"
+		"playwright-core": "1.66.1",
+		"typescript": "^7.1.2"
 	},
 	"overrides": {
 		"esbuild": "0.25.12"
