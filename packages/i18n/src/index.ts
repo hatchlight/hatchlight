@@ -86,8 +86,10 @@ export function createTranslator<C extends Catalog>(
 		t,
 		number: (value, options) => numberFormat(options).format(value),
 		bytes: (value) => {
-			const [unit, divisor] =
-				value < 999_500
+			const isByte = value < 1000;
+			const [unit, divisor] = isByte
+				? (["byte", 1] as const)
+				: value < 999_500
 					? (["kilobyte", 1e3] as const)
 					: value < 999_500_000
 						? (["megabyte", 1e6] as const)
@@ -96,6 +98,7 @@ export function createTranslator<C extends Catalog>(
 			return numberFormat({
 				style: "unit",
 				unit,
+				...(isByte ? { unitDisplay: "narrow" as const } : {}),
 				maximumFractionDigits:
 					unit === "gigabyte" && amount < 10 ? 2 : unit === "gigabyte" ? 1 : 0,
 			}).format(amount);
