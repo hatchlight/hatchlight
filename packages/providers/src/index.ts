@@ -2,6 +2,7 @@ import type { ProviderAdapter } from "@hatchlight/core";
 import { FalProvider } from "./fal";
 import { GoogleProvider } from "./google";
 import { ImagineArtProvider } from "./imagineart";
+import { MartLLMProvider } from "./martllm";
 import { OpenAIProvider } from "./openai";
 import { OpenRouterProvider } from "./openrouter";
 import { withProfiles } from "./profiles";
@@ -13,6 +14,7 @@ export { FalProvider } from "./fal";
 export { GoogleProvider } from "./google";
 export { ImagineArtProvider } from "./imagineart";
 export { builtinLocalModels } from "./local-models";
+export { MartLLMProvider } from "./martllm";
 export { OpenAIProvider } from "./openai";
 export { OpenRouterProvider } from "./openrouter";
 export { PROFILES, profileFor, withProfiles } from "./profiles";
@@ -28,5 +30,6 @@ export function builtinProviders(): ProviderAdapter[] {
 		new ReplicateProvider(),
 		new OpenRouterProvider(),
 		new ImagineArtProvider(),
+		new MartLLMProvider(),
 	].map(withProfiles);
 }
